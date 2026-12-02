@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Link } from "react-router";
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "../../lib/auth";
 import { C, fonts, Label, inputStyle, Btn, Card, PageTitle } from "../ui";
@@ -286,12 +287,20 @@ export default function BusinessCards({ previewRows }: { previewRows?: BusinessC
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 12 }}>
         <PageTitle title="Нэрийн хуудас" sub="Нийтийн холбоо барих" />
-        {canCreate && !needsMigration && <Btn onClick={openCreate}>+ НЭРИЙН ХУУДАС</Btn>}
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 24 }}>
+          <Link to="/card/print" style={{ ...inputStyle, width: "auto", textDecoration: "none", fontFamily: fonts.display, fontWeight: 700, fontSize: 13, letterSpacing: "0.06em", padding: "10px 14px" }}>
+            ХЭВЛЭХ ХУВИЛБАР
+          </Link>
+          {canCreate && !needsMigration && <Btn onClick={openCreate}>+ НЭРИЙН ХУУДАС</Btn>}
+        </div>
       </div>
       {notice && <div style={{ marginBottom: 12, fontFamily: fonts.body, color: "#2e7d32", fontSize: 14 }}>{notice}</div>}
       {needsMigration && (
         <Card>
           <div style={{ fontFamily: fonts.body, fontSize: 15, color: C.dark, lineHeight: 1.6 }}>{MIGRATION_MISSING_MN}</div>
+          <Link to="/card/print" style={{ display: "inline-block", marginTop: 12, color: C.accent, fontFamily: fonts.display, fontWeight: 700, fontSize: 14 }}>
+            Хэвлэмэл нэрийн хуудас бэлдэх →
+          </Link>
         </Card>
       )}
       {err && !showForm && !needsMigration && <div style={{ marginBottom: 12, fontFamily: fonts.body, color: "#b3361f", fontSize: 14 }}>{err}</div>}
