@@ -19,6 +19,7 @@ export default function Layout({ children }: { children: ReactNode }) {
     { to: "/app/files", label: "Бичиг баримт", show: can("files", "view") },
     { to: "/app/reports", label: "Тайлан", show: can("reports", "view") },
     { to: "/app/roadmap", label: "Roadmap", show: can("roadmap", "view") },
+    { to: "/app/cards", label: "Нэрийн хуудас", show: can("cards", "view") },
     { to: "/app/audit", label: "Үйлдлийн бүртгэл", show: profile?.role === "superadmin" || profile?.role === "director" },
     { to: "/app/users", label: "Хэрэглэгч / эрх", show: profile?.role === "superadmin" },
   ].filter((i) => i.show);

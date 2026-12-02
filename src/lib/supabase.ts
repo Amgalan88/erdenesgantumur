@@ -24,6 +24,7 @@ export const MODULES = {
   files: "files", // Бичиг баримт
   reports: "reports", // Тайлан
   roadmap: "roadmap", // Компанийн roadmap
+  cards: "cards", // Нэрийн хуудас
 } as const;
 
 export type ModuleKey = keyof typeof MODULES;

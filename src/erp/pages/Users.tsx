@@ -25,6 +25,7 @@ const MODULES: { key: string; label: string }[] = [
   { key: "files", label: "Бичиг баримт" },
   { key: "reports", label: "Тайлан" },
   { key: "roadmap", label: "Roadmap" },
+  { key: "cards", label: "Нэрийн хуудас" },
 ];
 const roleLabel: Record<Role, string> = { superadmin: "Супер админ", director: "Захирал", staff: "Ажилтан" };
 
