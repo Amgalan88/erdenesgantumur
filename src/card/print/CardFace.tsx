@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState } from "react";
 import type { CardViewModel } from "./content";
+import { frontQrSvg } from "./frontQr";
 import { FOIL, contactBlocks, faceLayout, fitTrackedSize, palette, type Box } from "./luxury";
 
 const faceFont = "Montserrat, var(--font-brand), sans-serif";
@@ -140,13 +141,28 @@ function Front({ view, bleed, width, height }: { view: CardViewModel; bleed: num
           fontSize: `${taglineSize}mm`,
           lineHeight: `${box.tagline.h}mm`,
           letterSpacing: `${box.tagline.tracking}em`,
+          paddingLeft: `${box.tagline.tracking}em`,
           color: colors.gold,
+          textAlign: "center",
           whiteSpace: "nowrap",
           overflow: "hidden",
         }}
       >
         {view.tagline}
       </div>
+      {view.qrValue && (
+        <div
+          className="card-front-qr"
+          style={{
+            position: "absolute",
+            left: `${bleed + box.frontQr.x}mm`,
+            top: `${bleed + box.frontQr.y}mm`,
+            width: `${box.frontQr.size}mm`,
+            height: `${box.frontQr.size}mm`,
+          }}
+          dangerouslySetInnerHTML={{ __html: frontQrSvg(view.qrValue, view.theme, view.logoSrc) }}
+        />
+      )}
       <Foil bleed={bleed} box={box.bottomRule} />
     </div>
   );

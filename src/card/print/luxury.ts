@@ -27,6 +27,13 @@ export const DEFAULT_ADDRESS = "Дархан-Уул аймаг, Орхон су�
 export const SITE_URL = "https://www.erdenesgantumur.mn";
 export const QR_MM = 18;
 export const QR_QUIET = 4;
+/** Нүүрний QR. Код нь 13–15 мм, хүрээ ба тэмдэглэгээ тойронд нь. */
+export const FRONT_QR_CODE_MM = 13.8;
+export const FRONT_QR_TICK_MM = 0.72;
+export const FRONT_QR_STROKE_MM = 0.26;
+export const FRONT_QR_GAP_MM = 0.5;
+export const FRONT_QR_OUTER_MM =
+  FRONT_QR_CODE_MM + 2 * (FRONT_QR_TICK_MM + FRONT_QR_STROKE_MM + FRONT_QR_GAP_MM);
 
 export type CardTheme = "dark" | "ivory";
 
@@ -59,8 +66,10 @@ export interface FaceLayout {
   company: { x: number; y: number; w: number; h: number; max: number; min: number; tracking: number };
   name: { x: number; y: number; w: number; h: number; size: number; min: number; tracking: number };
   title: { x: number; y: number; w: number; h: number; size: number; min: number; tracking: number };
-  /** Нэр, албан тушаалын доор, доод фольгын дээр. Spec-ийн жижиг tracked мөр. */
+  /** Нэр, албан тушаалын доор, доод фольгын дээр. Төвд. */
   tagline: { x: number; y: number; w: number; h: number; size: number; min: number; tracking: number };
+  /** Нүүрний баруун талын ган хавтан QR. Ар талын qr-аас тусдаа. */
+  frontQr: { x: number; y: number; size: number; code: number };
   accent: Box;
   bottomRule: Box;
   backTop: Box;
@@ -81,16 +90,22 @@ export function faceLayout(cardWidth: number, cardHeight: number): FaceLayout {
   const logo: Box = { x: 4, y: 6.5, w: 11, h: 10.78 };
   const companyX = logo.x + logo.w + COMPANY_GAP;
   const companyW = Math.max(20, cardWidth - 4 - companyX);
+  const frontSize = FRONT_QR_OUTER_MM;
+  const frontX = cardWidth - 4 - frontSize;
+  const frontY = 19.2 - FRONT_QR_TICK_MM;
+  const nameW = Math.max(36, frontX - 4 - 2.8);
+  const bottomY = 45.8 + dy;
   return {
     contentW,
     topRule: { x: 4, y: 4, w: contentW, h: 0.2 },
     logo,
     company: { x: companyX, y: logo.y, w: companyW, h: logo.h, max: 3.4, min: 1.7, tracking: 0.18 },
-    name: { x: 4, y: 20, w: contentW, h: 7.2, size: 6.4, min: 3.5, tracking: -0.01 },
-    title: { x: 4, y: 29.2, w: contentW, h: 2.8, size: 2.3, min: 1.5, tracking: 0.12 },
-    accent: { x: 4, y: 35.2, w: Math.min(16, contentW), h: 0.25 },
-    bottomRule: { x: 4, y: 45.8 + dy, w: contentW, h: 0.2 },
-    tagline: { x: 4, y: 37.85 + dy, w: contentW, h: 2.4, size: 1.85, min: 1.25, tracking: 0.32 },
+    name: { x: 4, y: 20.6, w: nameW, h: 7.2, size: 6.4, min: 3.2, tracking: -0.01 },
+    title: { x: 4, y: 28.5, w: nameW, h: 2.8, size: 2.3, min: 1.5, tracking: 0.12 },
+    accent: { x: 4, y: 32.1, w: Math.min(16, nameW), h: 0.25 },
+    bottomRule: { x: 4, y: bottomY, w: contentW, h: 0.2 },
+    tagline: { x: 4, y: bottomY - 5.6, w: contentW, h: 2.4, size: 1.85, min: 1.25, tracking: 0.32 },
+    frontQr: { x: frontX, y: frontY, size: frontSize, code: FRONT_QR_CODE_MM },
     backTop: { x: 4, y: 4, w: contentW, h: 0.2 },
     backBottom: { x: 4, y: 45.8 + dy, w: contentW, h: 0.2 },
     columnX: 4,

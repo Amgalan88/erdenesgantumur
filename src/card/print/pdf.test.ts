@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inflateSync } from "node:zlib";
@@ -76,6 +78,25 @@ describe("buildCardPdf", () => {
     expect(shown).toContain("Захирал");
     expect(shown).toContain("МАГНЕТИТ БҮТЭЭГДЭХҮҮН ҮЙЛДВЭРЛЭГЧ");
     expect(shown.some((line) => /КАРТ|VCARD|ХОЛБООС/.test(line))).toBe(false);
+  });
+
+  it("decodes the front QR and the unchanged back QR for both themes", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "card-pdf-"));
+    for (const theme of ["dark", "ivory"] as const) {
+      const bytes = await buildCardPdf({ ...defaultPrintForm(), fullName: "Болд Бат", jobTitle: "Захирал", theme }, { fonts });
+      const pdf = join(dir, `${theme}.pdf`);
+      writeFileSync(pdf, bytes);
+      execFileSync("pdftoppm", ["-png", "-r", "360", pdf, join(dir, theme)], { stdio: "ignore" });
+      const read = (page: number) => {
+        try {
+          return execFileSync("zbarimg", ["-q", "--raw", join(dir, `${theme}-${page}.png`)], { encoding: "utf8" }).trim();
+        } catch (error) {
+          return String((error as { stdout?: string }).stdout ?? "").trim();
+        }
+      };
+      expect(read(1)).toBe("https://www.erdenesgantumur.mn");
+      expect(read(2)).toBe("https://www.erdenesgantumur.mn");
+    }
   });
 
   it("uses the bleed page size and an A4 sheet", async () => {
