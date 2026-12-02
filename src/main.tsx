@@ -8,6 +8,7 @@ import "./styles/index.css";
 
 const PublicCardPage = lazy(() => import("./card/PublicCardPage.tsx"));
 const CardRedirect = lazy(() => import("./card/PublicCardPage.tsx").then((m) => ({ default: m.CardRedirect })));
+const PrintCardPage = lazy(() => import("./card/print/PrintCardPage.tsx"));
 const CardsPreview = import.meta.env.DEV ? lazy(() => import("./card/CardsPreview.tsx")) : null;
 
 function CardFallback() {
@@ -23,6 +24,7 @@ createRoot(document.getElementById("root")!).render(
     <AuthProvider>
       <Routes>
         <Route path="/" element={<App />} />
+        <Route path="/card/print" element={<Suspense fallback={<CardFallback />}><PrintCardPage /></Suspense>} />
         <Route path="/card" element={<Suspense fallback={<CardFallback />}><CardRedirect /></Suspense>} />
         <Route path="/card/:slug" element={<Suspense fallback={<CardFallback />}><PublicCardPage /></Suspense>} />
         {import.meta.env.DEV && CardsPreview ? (

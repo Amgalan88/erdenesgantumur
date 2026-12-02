@@ -348,7 +348,8 @@ export default function PublicCardView({ card }: { card: BusinessCard }) {
         </article>
         </div>
 
-        <p style={{ textAlign: "center", marginTop: 18 }}>
+        <p style={{ textAlign: "center", marginTop: 18, display: "flex", justifyContent: "center", gap: 14, flexWrap: "wrap" }}>
+          <a href="/card/print" style={{ color: C.blue, fontSize: 13, fontWeight: 700, textDecoration: "none" }}>Хэвлэх хувилбар</a>
           <a href="/" style={{ color: C.muted, fontSize: 13, textDecoration: "none" }}>← erdenesgantumur.mn</a>
         </p>
       </main>
