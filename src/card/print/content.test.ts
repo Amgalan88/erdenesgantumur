@@ -14,7 +14,8 @@ import {
 describe("defaultPrintForm", () => {
   it("prefills the static company card without a database", () => {
     const form = defaultPrintForm();
-    expect(form.fullName).toBe("Эрдэнэс Ган Төмөр ХХК");
+    expect(form.fullName).toBe("");
+    expect(form.jobTitle).toBe("");
     expect(form.company).toBe(STATIC_CARD.company);
     expect(form.phones).toEqual(["8801-9166", "8520-5258", "9908-4178"]);
     expect(form.email).toBe("erdenesgantumur@gmail.com");
@@ -57,22 +58,34 @@ describe("qrPayload", () => {
 });
 
 describe("cardView", () => {
-  it("does not repeat the company when the name is the company", () => {
+  it("keeps a blank name off the card and falls back to the company", () => {
     const view = cardView(defaultPrintForm());
+    expect(view.fullName).toBe("Эрдэнэс Ган Төмөр ХХК");
+    expect(view.jobTitle).toBe("");
     expect(view.showCompany).toBe(false);
     expect(view.logoSrc).toBe("/images/logo.svg");
     expect(view.websiteLabel).toContain("erdenesgantumur.mn");
     expect(view.headerTitle).toBe("ERDENES GAN TUMUR LLC");
   });
 
-  it("shows a separate company line for a person", () => {
-    const view = cardView({
+  it("prints a person's name and title without repeating a matching company", () => {
+    const person = cardView({
       ...defaultPrintForm(),
       fullName: "Болд Бат",
       jobTitle: "Захирал",
       company: "Эрдэнэс Ган Төмөр ХХК",
     });
-    expect(view.showCompany).toBe(true);
-    expect(view.headerTitle).toBe("Эрдэнэс Ган Төмөр ХХК");
+    expect(person.fullName).toBe("Болд Бат");
+    expect(person.jobTitle).toBe("Захирал");
+    expect(person.showCompany).toBe(true);
+    expect(person.headerTitle).toBe("Эрдэнэс Ган Төмөр ХХК");
+
+    const same = cardView({ ...defaultPrintForm(), fullName: "Эрдэнэс Ган Төмөр ХХК", jobTitle: "Захирал" });
+    expect(same.showCompany).toBe(false);
+    expect(same.jobTitle).toBe("Захирал");
+
+    const blank = cardView({ ...defaultPrintForm(), fullName: "  ", company: "", jobTitle: "Захирал" });
+    expect(blank.fullName).toBe("");
+    expect(blank.jobTitle).toBe("Захирал");
   });
 });

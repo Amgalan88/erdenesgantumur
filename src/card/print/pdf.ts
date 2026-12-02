@@ -267,12 +267,8 @@ function drawBack(pen: Pen, slot: TrimSlot, geometry: PrintGeometry, view: CardV
 
   if (view.qrValue) {
     const qrX = x + w - 3.2 - qr;
-    const qrBlock = qr + 2.1;
-    const qrTop = bodyTop + Math.max(0, (bodyH - qrBlock) / 2);
+    const qrTop = bodyTop + Math.max(0, (bodyH - qr) / 2);
     drawQr(pen, view.qrValue, qrX, qrTop, qr);
-    const caption = view.qrCaption;
-    const captionW = pen.width(fonts.bold, caption, 1.35);
-    pen.text(fonts.bold, caption, qrX + Math.max(0, (qr - captionW) / 2), qrTop + qr + 0.7 + 1.35 * 0.72, 1.35, BRAND.muted);
   }
 }
 

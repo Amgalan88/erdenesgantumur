@@ -284,22 +284,43 @@ export default function PrintCardPage() {
             <div>
               <h1 style={{ margin: 0, fontFamily: "var(--font-brand)", fontWeight: 800, fontSize: 28, letterSpacing: "-0.02em", lineHeight: 1.15 }}>Хэвлэх нэрийн хуудас</h1>
               <p style={{ margin: "8px 0 0", color: BRAND.muted, fontSize: 14, lineHeight: 1.55 }}>
-                Мэдээллээ гараар оруулна. Өгөгдлийн сан шаардлагагүй. Урьдчилан Эрдэнэс Ган Төмөр ХХК-ийн мэдээлэл бөглөгдсөн.
+                Нэр, албан тушаалаа доорх талбарт бичнэ. Байгууллага, утас, хаяг урьдчилан бөглөгдсөн. Өгөгдлийн сан шаардлагагүй.
               </p>
             </div>
 
             <div style={panel}>
+              <div style={{ fontFamily: "var(--font-brand)", fontWeight: 800, fontSize: 15, letterSpacing: "-0.01em", marginBottom: 4 }}>Нэр, албан тушаал</div>
+              <p style={{ margin: "0 0 14px", color: BRAND.muted, fontSize: 13, lineHeight: 1.45 }}>
+                Хүний нэр том, албан тушаал түүний доор хэвлэгдэнэ. Хоосон үлдээвэл нүүрэн дээр байгууллагын нэр гарна.
+              </p>
               <Field label="НЭР">
-                <input style={inputStyle} value={form.fullName} onChange={(e) => patch({ fullName: e.target.value })} />
+                <input
+                  style={inputStyle}
+                  value={form.fullName}
+                  placeholder="Жишээ: Болд Бат"
+                  autoComplete="name"
+                  aria-label="Нэр"
+                  onChange={(e) => patch({ fullName: e.target.value })}
+                />
               </Field>
-              <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 12 }}>
+              <div style={{ marginTop: 12 }}>
                 <Field label="АЛБАН ТУШААЛ">
-                  <input style={inputStyle} value={form.jobTitle} onChange={(e) => patch({ jobTitle: e.target.value })} />
-                </Field>
-                <Field label="БАЙГУУЛЛАГА">
-                  <input style={inputStyle} value={form.company} onChange={(e) => patch({ company: e.target.value })} />
+                  <input
+                    style={inputStyle}
+                    value={form.jobTitle}
+                    placeholder="Жишээ: Захирал"
+                    autoComplete="organization-title"
+                    aria-label="Албан тушаал"
+                    onChange={(e) => patch({ jobTitle: e.target.value })}
+                  />
                 </Field>
               </div>
+            </div>
+
+            <div style={panel}>
+              <Field label="БАЙГУУЛЛАГА">
+                <input style={inputStyle} value={form.company} onChange={(e) => patch({ company: e.target.value })} />
+              </Field>
               <div style={{ marginTop: 12 }}>
                 <div style={{ fontFamily: "var(--font-brand)", fontWeight: 700, fontSize: 11, letterSpacing: "0.14em", color: BRAND.muted, marginBottom: 6 }}>УТАС</div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
