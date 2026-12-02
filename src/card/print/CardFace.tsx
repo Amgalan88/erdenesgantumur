@@ -1,151 +1,201 @@
+import { useLayoutEffect, useState } from "react";
 import type { CardViewModel } from "./content";
-import { BRAND, SPEC } from "./brand";
+import { FOIL, contactBlocks, faceLayout, fitTrackedSize, palette, type Box } from "./luxury";
 
 const faceFont = "Montserrat, var(--font-brand), sans-serif";
 
-function nameSizeMm(name: string, cardWidth: number): number {
-  const budget = cardWidth - SPEC.pad * 2;
-  if (name.length * 0.56 * 4.9 <= budget) return 4.9;
-  if (name.length * 0.52 * 4.2 <= budget) return 4.2;
-  return 3.5;
+function measureCss(text: string, sizeMm: number, weight: number): number {
+  if (typeof document === "undefined") return text.length * sizeMm * 0.56;
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return text.length * sizeMm * 0.56;
+  const px = (sizeMm * 96) / 25.4;
+  ctx.font = `${weight} ${px}px Montserrat, sans-serif`;
+  return (ctx.measureText(text).width * 25.4) / 96;
 }
 
-function Logo({ src, size }: { src: string; size: number }) {
+function useFit(text: string, maxMm: number, maxSize: number, minSize: number, tracking: number, weight: number): number {
+  const [size, setSize] = useState(maxSize);
+  useLayoutEffect(() => {
+    let cancelled = false;
+    const run = () => {
+      if (cancelled) return;
+      setSize(fitTrackedSize(text, maxMm, maxSize, minSize, tracking, (value, next) => measureCss(value, next, weight)));
+    };
+    const ready = document.fonts?.load?.(`${weight} 16px Montserrat`);
+    if (ready) ready.then(run).catch(run);
+    else run();
+    return () => {
+      cancelled = true;
+    };
+  }, [text, maxMm, maxSize, minSize, tracking, weight]);
+  return size;
+}
+
+function Foil({ bleed, box }: { bleed: number; box: Box }) {
   return (
-    <img
-      src={src}
-      alt=""
+    <div
       style={{
-        width: `${size}mm`,
-        height: `${size}mm`,
-        objectFit: "cover",
-        background: BRAND.white,
-        borderRadius: "1.1mm",
-        display: "block",
-        flexShrink: 0,
+        position: "absolute",
+        left: `${bleed + box.x}mm`,
+        top: `${bleed + box.y}mm`,
+        width: `${box.w}mm`,
+        height: `${box.h}mm`,
+        background: FOIL,
       }}
     />
   );
 }
 
-function Front({ view, bleed, width }: { view: CardViewModel; bleed: number; width: number }) {
-  const nameSize = nameSizeMm(view.fullName, width);
+function Front({ view, bleed, width, height }: { view: CardViewModel; bleed: number; width: number; height: number }) {
+  const box = faceLayout(width, height);
+  const colors = palette(view.theme);
+  const nameSize = useFit(view.fullName, box.name.w, box.name.size, box.name.min, box.name.tracking, 600);
+  const titleSize = useFit(view.jobTitle, box.title.w, box.title.size, box.title.min, box.title.tracking, 400);
+  const companySize = useFit(view.companyLine, box.company.w, box.company.max, box.company.min, box.company.tracking, 600);
+  const companyLine = Math.max(companySize * 1.2, 2.2);
+  const companyTop = box.logo.y + (box.logo.h - companyLine) / 2;
+
   return (
-    <div style={{ width: "100%", height: "100%", background: BRAND.navy, color: BRAND.white, position: "relative", fontFamily: faceFont }}>
-      <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: `${bleed + SPEC.bar}mm`, background: BRAND.orange }} />
-      <div style={{ position: "absolute", left: 0, bottom: 0, width: `${bleed + 26}mm`, height: `${bleed + SPEC.bar}mm`, background: BRAND.blue }} />
+    <div style={{ width: "100%", height: "100%", background: colors.bg, color: colors.text, position: "relative", fontFamily: faceFont }}>
+      <Foil bleed={bleed} box={box.topRule} />
+      <img
+        src={view.logoSrc}
+        alt=""
+        style={{
+          position: "absolute",
+          left: `${bleed + box.logo.x}mm`,
+          top: `${bleed + box.logo.y}mm`,
+          width: `${box.logo.w}mm`,
+          height: `${box.logo.h}mm`,
+          objectFit: "contain",
+          display: "block",
+        }}
+      />
+      {view.companyLine && (
+        <div
+          style={{
+            position: "absolute",
+            left: `${bleed + box.company.x}mm`,
+            top: `${bleed + companyTop}mm`,
+            width: `${box.company.w}mm`,
+            fontWeight: 600,
+            fontSize: `${companySize}mm`,
+            lineHeight: `${companyLine}mm`,
+            letterSpacing: `${box.company.tracking}em`,
+            color: colors.text,
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+          }}
+        >
+          {view.companyLine}
+        </div>
+      )}
       <div
         style={{
           position: "absolute",
-          left: `${bleed + SPEC.pad}mm`,
-          right: `${bleed + SPEC.pad}mm`,
-          top: `${bleed + 3.8}mm`,
-          bottom: `${bleed + SPEC.bar + 2.6}mm`,
-          display: "flex",
-          flexDirection: "column",
+          left: `${bleed + box.name.x}mm`,
+          top: `${bleed + box.name.y}mm`,
+          width: `${box.name.w}mm`,
+          height: `${box.name.h}mm`,
+          fontWeight: 600,
+          fontSize: `${nameSize}mm`,
+          lineHeight: `${box.name.h}mm`,
+          letterSpacing: `${box.name.tracking}em`,
+          color: colors.text,
+          whiteSpace: "nowrap",
+          overflow: "hidden",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: "2.8mm" }}>
-          <Logo src={view.logoSrc} size={SPEC.logo} />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 800, fontSize: "2.45mm", letterSpacing: "0.04em", lineHeight: 1.15 }}>{view.headerTitle}</div>
-            <div style={{ marginTop: "0.55mm", fontWeight: 600, fontSize: "1.7mm", letterSpacing: "0.12em", color: BRAND.blueSoft, lineHeight: 1.2 }}>
-              {view.headerSub}
-            </div>
-          </div>
-          {view.photoSrc && (
-            <img
-              src={view.photoSrc}
-              alt=""
-              style={{
-                width: `${SPEC.photo}mm`,
-                height: `${SPEC.photo}mm`,
-                borderRadius: "50%",
-                objectFit: "cover",
-                border: "0.35mm solid rgba(255,255,255,0.85)",
-                flexShrink: 0,
-              }}
-            />
-          )}
-        </div>
-        <div style={{ flex: 1, minHeight: "2mm" }} />
-        {view.fullName && (
-          <div style={{ fontWeight: 800, fontSize: `${nameSize}mm`, lineHeight: 1.12, letterSpacing: "-0.02em" }}>{view.fullName}</div>
-        )}
-        {view.jobTitle && (
-          <div style={{ marginTop: view.fullName ? "1.15mm" : 0, fontWeight: 600, fontSize: "2.6mm", color: BRAND.blueSoft, lineHeight: 1.25 }}>{view.jobTitle}</div>
-        )}
-        {view.showCompany && (
-          <div style={{ marginTop: "0.7mm", fontWeight: 600, fontSize: "2.35mm", color: "rgba(255,255,255,0.86)", lineHeight: 1.25 }}>{view.company}</div>
-        )}
+        {view.fullName}
       </div>
+      <div
+        style={{
+          position: "absolute",
+          left: `${bleed + box.title.x}mm`,
+          top: `${bleed + box.title.y}mm`,
+          width: `${box.title.w}mm`,
+          height: `${box.title.h}mm`,
+          fontWeight: 400,
+          fontSize: `${titleSize}mm`,
+          lineHeight: `${box.title.h}mm`,
+          letterSpacing: `${box.title.tracking}em`,
+          color: colors.gold,
+          whiteSpace: "nowrap",
+          overflow: "hidden",
+        }}
+      >
+        {view.jobTitle}
+      </div>
+      <Foil bleed={bleed} box={box.accent} />
+      <Foil bleed={bleed} box={box.bottomRule} />
     </div>
   );
 }
 
-function Contact({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <div style={{ fontWeight: 700, fontSize: "1.5mm", letterSpacing: "0.16em", color: BRAND.muted, lineHeight: 1 }}>{label}</div>
-      <div style={{ marginTop: "0.35mm", fontWeight: 600, fontSize: "2.25mm", lineHeight: 1.28, color: BRAND.ink, overflowWrap: "anywhere" }}>{value}</div>
-    </div>
-  );
-}
-
-function Back({ view, bleed, qrSvg }: { view: CardViewModel; bleed: number; qrSvg: string }) {
-  const header = view.company || view.fullName;
-  const sub = view.websiteLabel || "DARKHAN-UUL · MONGOLIA";
-  const rows = [
-    view.phones.length ? { label: "УТАС", value: view.phones.join(" · ") } : null,
-    view.email ? { label: "И-МЭЙЛ", value: view.email } : null,
-    view.address ? { label: "ХАЯГ", value: view.address } : null,
-  ].filter((row): row is { label: string; value: string } => !!row);
+function Back({ view, bleed, width, height, qrSvg }: { view: CardViewModel; bleed: number; width: number; height: number; qrSvg: string }) {
+  const box = faceLayout(width, height);
+  const colors = palette(view.theme);
+  const blocks = contactBlocks({
+    phones: view.phones,
+    email: view.email,
+    website: view.websiteLabel,
+    addressLines: view.addressLines,
+  });
 
   return (
-    <div style={{ width: "100%", height: "100%", background: BRAND.white, color: BRAND.ink, position: "relative", fontFamily: faceFont }}>
-      <div
-        style={{
-          position: "absolute",
-          left: 0,
-          right: 0,
-          top: 0,
-          height: `${bleed + SPEC.headerBand}mm`,
-          background: BRAND.navy,
-          display: "flex",
-          alignItems: "flex-end",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: "2.4mm", width: "100%", padding: `0 ${bleed + SPEC.pad}mm 2mm`, boxSizing: "border-box" }}>
-          <Logo src={view.logoSrc} size={SPEC.backLogo} />
-          <div style={{ minWidth: 0 }}>
-            <div style={{ color: BRAND.white, fontWeight: 800, fontSize: "2.55mm", letterSpacing: "0.02em", lineHeight: 1.15 }}>{header}</div>
-            <div style={{ marginTop: "0.4mm", color: BRAND.blueSoft, fontWeight: 600, fontSize: "1.6mm", letterSpacing: "0.08em", lineHeight: 1.2 }}>{sub}</div>
+    <div style={{ width: "100%", height: "100%", background: colors.bg, color: colors.text, position: "relative", fontFamily: faceFont }}>
+      <Foil bleed={bleed} box={box.backTop} />
+      <Foil bleed={bleed} box={box.vRule} />
+      <Foil bleed={bleed} box={box.backBottom} />
+      {blocks.map((block) => (
+        <div key={block.label}>
+          <div
+            style={{
+              position: "absolute",
+              left: `${bleed + box.columnX}mm`,
+              top: `${bleed + block.labelY}mm`,
+              width: `${box.columnW}mm`,
+              fontWeight: 600,
+              fontSize: "1.45mm",
+              lineHeight: "1.7mm",
+              letterSpacing: "0.18em",
+              color: colors.label,
+            }}
+          >
+            {block.label}
+          </div>
+          <div
+            style={{
+              position: "absolute",
+              left: `${bleed + box.columnX}mm`,
+              top: `${bleed + block.valueY}mm`,
+              width: `${box.columnW}mm`,
+              fontWeight: block.regular ? 400 : 600,
+              fontSize: "2.2mm",
+              lineHeight: "2.7mm",
+              color: colors.text,
+              whiteSpace: "pre-line",
+            }}
+          >
+            {block.lines.join("\n")}
           </div>
         </div>
-      </div>
-      <div style={{ position: "absolute", left: 0, right: 0, top: `${bleed + SPEC.headerBand}mm`, height: `${SPEC.accent}mm`, background: BRAND.orange }} />
-      <div
-        style={{
-          position: "absolute",
-          left: `${bleed + SPEC.pad}mm`,
-          right: `${bleed + 3.2}mm`,
-          top: `${bleed + SPEC.headerBand + SPEC.accent + 1.6}mm`,
-          bottom: `${bleed + 2.8}mm`,
-          display: "flex",
-          alignItems: "center",
-          gap: `${SPEC.backGap}mm`,
-        }}
-      >
-        <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", justifyContent: "center", gap: "1.55mm" }}>
-          {rows.length === 0 && <div style={{ fontSize: "2.2mm", color: BRAND.muted }}>Холбоо барих мэдээлэл оруулна уу</div>}
-          {rows.map((row) => (
-            <Contact key={row.label} label={row.label} value={row.value} />
-          ))}
-        </div>
-        {view.qrValue && (
-          <div className="card-qr" style={{ width: `${view.qrBoxMm}mm`, height: `${view.qrBoxMm}mm`, flexShrink: 0, background: BRAND.white }} dangerouslySetInnerHTML={qrSvg ? { __html: qrSvg } : undefined} />
-        )}
-      </div>
+      ))}
+      {view.qrValue && (
+        <div
+          className="card-qr"
+          style={{
+            position: "absolute",
+            left: `${bleed + box.qr.x}mm`,
+            top: `${bleed + box.qr.y}mm`,
+            width: `${box.qr.size}mm`,
+            height: `${box.qr.size}mm`,
+            background: "#E8E6E0",
+          }}
+          dangerouslySetInnerHTML={qrSvg ? { __html: qrSvg } : undefined}
+        />
+      )}
     </div>
   );
 }
@@ -169,7 +219,11 @@ export default function CardFace({
   const height = heightMm + bleedMm * 2;
   return (
     <div style={{ width: `${width}mm`, height: `${height}mm`, position: "relative", overflow: "hidden" }}>
-      {side === "front" ? <Front view={view} bleed={bleedMm} width={widthMm} /> : <Back view={view} bleed={bleedMm} qrSvg={qrSvg} />}
+      {side === "front" ? (
+        <Front view={view} bleed={bleedMm} width={widthMm} height={heightMm} />
+      ) : (
+        <Back view={view} bleed={bleedMm} width={widthMm} height={heightMm} qrSvg={qrSvg} />
+      )}
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from
 import { Link } from "react-router";
 import { FitWidth, PrintPageFrame } from "./PrintFrames";
 import { BRAND } from "./brand";
+import { LUX, qrMatrix, type CardTheme } from "./luxury";
 import {
   cardView,
   defaultPrintForm,
@@ -115,14 +116,17 @@ function useQrSvg(value: string | null): string {
       return;
     }
     let cancelled = false;
-    const level = value.startsWith("BEGIN:VCARD") ? "L" : "M";
+    const matrix = qrMatrix(value);
+    const level = value.startsWith("BEGIN:VCARD") ? "L" : "Q";
+    const version = matrix.size === 29 && level === "Q" ? 3 : undefined;
     import("qrcode")
       .then((mod) =>
         mod.default.toString(value, {
           type: "svg",
-          margin: 0,
+          margin: 4,
           errorCorrectionLevel: level,
-          color: { dark: BRAND.navy, light: "#ffffff" },
+          version,
+          color: { dark: LUX.charcoal, light: LUX.cream },
         }),
       )
       .then((markup) => {
@@ -215,9 +219,12 @@ export default function PrintCardPage() {
     setPdfBusy(true);
     setPdfError(null);
     try {
-      const [{ buildCardPdf, loadBrandFonts }, { rasterizeImage }] = await Promise.all([import("./pdf"), import("./raster")]);
+      const [{ buildCardPdf, loadBrandFonts }, { rasterizeBox }] = await Promise.all([import("./pdf"), import("./raster")]);
       const fonts = await loadBrandFonts();
-      const bytes = await buildCardPdf(form, { fonts, loadImage: rasterizeImage });
+      const bytes = await buildCardPdf(form, {
+        fonts,
+        loadImage: (src) => rasterizeBox(src, 704, 690),
+      });
       const copy = new ArrayBuffer(bytes.byteLength);
       new Uint8Array(copy).set(bytes);
       const blob = new Blob([copy], { type: "application/pdf" });
@@ -284,20 +291,32 @@ export default function PrintCardPage() {
             <div>
               <h1 style={{ margin: 0, fontFamily: "var(--font-brand)", fontWeight: 800, fontSize: 28, letterSpacing: "-0.02em", lineHeight: 1.15 }}>Хэвлэх нэрийн хуудас</h1>
               <p style={{ margin: "8px 0 0", color: BRAND.muted, fontSize: 14, lineHeight: 1.55 }}>
-                Нэр, албан тушаалаа доорх талбарт бичнэ. Байгууллага, утас, хаяг урьдчилан бөглөгдсөн. Өгөгдлийн сан шаардлагагүй.
+                Нэр, албан тушаалаа доорх талбарт бичнэ. Байгууллага дээд хэсэгт, нэр том, албан тушаал түүний доор хэвлэгдэнэ. Өгөгдлийн сан шаардлагагүй.
               </p>
+            </div>
+
+            <div style={panel}>
+              <div style={sectionLabel}>ЗАГВАР</div>
+              <Choice<CardTheme>
+                value={form.theme}
+                onChange={(theme) => patch({ theme })}
+                options={[
+                  { id: "dark", label: "A · Бараан" },
+                  { id: "ivory", label: "B · Зааны яс" },
+                ]}
+              />
             </div>
 
             <div style={panel}>
               <div style={{ fontFamily: "var(--font-brand)", fontWeight: 800, fontSize: 15, letterSpacing: "-0.01em", marginBottom: 4 }}>Нэр, албан тушаал</div>
               <p style={{ margin: "0 0 14px", color: BRAND.muted, fontSize: 13, lineHeight: 1.45 }}>
-                Хүний нэр том, албан тушаал түүний доор хэвлэгдэнэ. Хоосон үлдээвэл нүүрэн дээр байгууллагын нэр гарна.
+                Хоосон үлдээвэл картан дээр «Нэр Овог», «Албан тушаал» харагдана. Урт нэр 82 мм-т багтахаар жижгэрнэ.
               </p>
               <Field label="НЭР">
                 <input
                   style={inputStyle}
                   value={form.fullName}
-                  placeholder="Жишээ: Болд Бат"
+                  placeholder="Нэр Овог"
                   autoComplete="name"
                   aria-label="Нэр"
                   onChange={(e) => patch({ fullName: e.target.value })}
@@ -308,7 +327,7 @@ export default function PrintCardPage() {
                   <input
                     style={inputStyle}
                     value={form.jobTitle}
-                    placeholder="Жишээ: Захирал"
+                    placeholder="Албан тушаал"
                     autoComplete="organization-title"
                     aria-label="Албан тушаал"
                     onChange={(e) => patch({ jobTitle: e.target.value })}
@@ -366,10 +385,7 @@ export default function PrintCardPage() {
             </div>
 
             <div style={panel}>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <ImageField label="ЗУРАГ" fileLabel="Зураг сонгох" src={form.photoDataUrl} round onChange={(file) => onImage("photo", file)} />
-                <ImageField label="ЛОГО" fileLabel="Лого солих" src={form.logoDataUrl || "/images/logo.svg"} onChange={(file) => onImage("logo", file)} onClear={form.logoDataUrl ? () => patch({ logoDataUrl: null }) : undefined} />
-              </div>
+              <ImageField label="ЛОГО" fileLabel="Лого солих" src={form.logoDataUrl || "/images/logo.svg"} onChange={(file) => onImage("logo", file)} onClear={form.logoDataUrl ? () => patch({ logoDataUrl: null }) : undefined} />
               {imageError && <p style={{ margin: "8px 0 0", color: "#b3361f", fontSize: 13 }}>{imageError}</p>}
               <p style={{ margin: "8px 0 0", color: BRAND.muted, fontSize: 12 }}>Зураг зөвхөн энэ төхөөрөмж дээр үлдэнэ. Сервер лүү илгээгдэхгүй.</p>
             </div>

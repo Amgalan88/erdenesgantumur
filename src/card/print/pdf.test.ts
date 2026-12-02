@@ -58,8 +58,8 @@ describe("buildCardPdf", () => {
     expect(Buffer.from(bytes.subarray(0, 5)).toString()).toBe("%PDF-");
     const doc = await PDFDocument.load(bytes);
     expect(doc.getPageCount()).toBe(2);
-    expect(doc.getPage(0).getWidth()).toBeCloseTo(mm(90), 1);
-    expect(doc.getPage(0).getHeight()).toBeCloseTo(mm(50), 1);
+    expect(doc.getPage(0).getWidth()).toBeCloseTo(mm(96), 1);
+    expect(doc.getPage(0).getHeight()).toBeCloseTo(mm(56), 1);
     const raw = pdfStreams(bytes);
     expect(raw).toContain("Montserrat");
     expect(/042[Dd]|Эрдэнэс/.test(raw)).toBe(true);

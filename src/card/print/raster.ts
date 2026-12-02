@@ -23,6 +23,30 @@ async function loadImage(src: string): Promise<HTMLImageElement> {
   return img;
 }
 
+/** Логог картын харьцаагаар (35.2×34.5) PNG болгоно. */ 
+export async function rasterizeBox(src: string, widthPx: number, heightPx: number): Promise<Uint8Array | null> {
+  try {
+    const img = await loadImage(src);
+    const canvas = document.createElement("canvas");
+    canvas.width = widthPx;
+    canvas.height = heightPx;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.clearRect(0, 0, widthPx, heightPx);
+    const iw = img.naturalWidth || widthPx;
+    const ih = img.naturalHeight || heightPx;
+    const scale = Math.min(widthPx / iw, heightPx / ih);
+    const dw = iw * scale;
+    const dh = ih * scale;
+    ctx.drawImage(img, (widthPx - dw) / 2, (heightPx - dh) / 2, dw, dh);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+    if (!blob) return null;
+    return new Uint8Array(await blob.arrayBuffer());
+  } catch {
+    return null;
+  }
+}
+
 /** Лого, зургийг өндөр нягтаршилтай PNG болгоно. Текст PDF дээр вектор хэвээр. */
 export async function rasterizeImage(src: string, sizePx: number, shape: RasterShape): Promise<Uint8Array | null> {
   try {

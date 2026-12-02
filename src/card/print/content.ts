@@ -3,9 +3,11 @@ import { STATIC_CARD } from "../fallback";
 import { displayUrl, safeHttpUrl } from "../model";
 import { escapeVCard, normalizeTel } from "../../lib/vcard";
 import type { CardSizeId, PrintLayout } from "./geometry";
+import { DEFAULT_ADDRESS, NAME_PLACEHOLDER, QR_MM, SITE_URL, TITLE_PLACEHOLDER, addressLines, type CardTheme } from "./luxury";
 
 export const CARD_PUBLIC_URL = `https://www.erdenesgantumur.mn/card/${STATIC_CARD.slug}`;
 export const DEFAULT_LOGO_SRC = STATIC_CARD.logo_path || "/images/logo.svg";
+export { SITE_URL };
 
 export type QrMode = "card" | "url" | "vcard";
 
@@ -22,6 +24,7 @@ export interface PrintForm {
   qrEnabled: boolean;
   qrMode: QrMode;
   qrCustomUrl: string;
+  theme: CardTheme;
   size: CardSizeId;
   bleed: boolean;
   crops: boolean;
@@ -29,20 +32,20 @@ export interface PrintForm {
 }
 
 export interface CardViewModel {
+  theme: CardTheme;
   fullName: string;
   jobTitle: string;
   company: string;
+  companyLine: string;
   phones: string[];
   email: string;
   websiteLabel: string;
   address: string;
+  addressLines: string[];
   logoSrc: string;
   photoSrc: string | null;
   qrValue: string | null;
   qrBoxMm: number;
-  showCompany: boolean;
-  headerTitle: string;
-  headerSub: string;
 }
 
 export function defaultPrintForm(): PrintForm {
@@ -53,14 +56,15 @@ export function defaultPrintForm(): PrintForm {
     phones: [STATIC_CARD.phone ?? "", ...STATIC_CARD.extra_phones].map((phone) => phone.trim()).filter(Boolean),
     email: STATIC_CARD.email ?? "",
     website: STATIC_CARD.website ?? "",
-    address: STATIC_CARD.address ?? "",
+    address: DEFAULT_ADDRESS,
     photoDataUrl: null,
     logoDataUrl: null,
     qrEnabled: true,
-    qrMode: "card",
-    qrCustomUrl: "",
+    qrMode: "url",
+    qrCustomUrl: SITE_URL,
+    theme: "dark",
     size: "90x50",
-    bleed: false,
+    bleed: true,
     crops: false,
     layout: "single",
   };
@@ -116,45 +120,52 @@ export function qrModuleSize(value: string, level: "L" | "M"): number {
   return QRCode.create(value, { errorCorrectionLevel: level }).modules.size;
 }
 
+function bareOrigin(value: string | null): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if ((url.pathname === "/" || url.pathname === "") && !url.search && !url.hash) return url.origin;
+  } catch {
+    return value;
+  }
+  return value.replace(/\/$/, "");
+}
+
 export function qrPayload(form: PrintForm): string | null {
   if (!form.qrEnabled) return null;
   if (form.qrMode === "card") return CARD_PUBLIC_URL;
-  if (form.qrMode === "url") return safeHttpUrl(form.qrCustomUrl);
+  if (form.qrMode === "url") return bareOrigin(safeHttpUrl(form.qrCustomUrl));
   return vcardQrText(form);
 }
 
-export function qrBoxMm(value: string): number {
-  if (value.startsWith("BEGIN:VCARD")) {
-    const modules = qrModuleSize(value, "L");
-    return Math.max(18, Math.min(22, Math.round(modules * 0.42 * 10) / 10));
-  }
-  return 16.5;
+export function qrBoxMm(_value?: string): number {
+  return QR_MM;
 }
 
 export function cardView(form: PrintForm): CardViewModel {
   const phones = cleanPhones(form.phones);
   const company = form.company.trim();
   const enteredName = form.fullName.trim();
-  const fullName = enteredName || company;
-  const showCompany = !!company && !!enteredName && !sameParty(company, enteredName);
+  const enteredTitle = form.jobTitle.trim();
   const websiteHref = safeHttpUrl(form.website);
   const websiteLabel = websiteHref ? displayUrl(websiteHref) : form.website.trim();
   const qrValue = qrPayload(form);
+  const lines = addressLines(form.address);
   return {
-    fullName,
-    jobTitle: form.jobTitle.trim(),
+    theme: form.theme,
+    fullName: enteredName || NAME_PLACEHOLDER,
+    jobTitle: enteredTitle || TITLE_PLACEHOLDER,
     company,
+    companyLine: company.toLocaleUpperCase("mn"),
     phones,
     email: form.email.trim(),
     websiteLabel,
     address: form.address.trim(),
+    addressLines: lines,
     logoSrc: form.logoDataUrl || DEFAULT_LOGO_SRC,
     photoSrc: form.photoDataUrl,
     qrValue,
-    qrBoxMm: qrValue ? qrBoxMm(qrValue) : 0,
-    showCompany,
-    headerTitle: showCompany ? company : "ERDENES GAN TUMUR LLC",
-    headerSub: showCompany ? "ERDENES GAN TUMUR LLC" : "DARKHAN-UUL · MONGOLIA",
+    qrBoxMm: qrValue ? QR_MM : 0,
   };
 }
 
