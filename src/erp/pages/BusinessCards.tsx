@@ -17,6 +17,7 @@ import {
   payloadFromForm,
   suggestSlug,
 } from "../../card/model";
+import { MIGRATION_MISSING_MN, isMissingCardsTable } from "../../card/fallback";
 
 const SOCIAL_PRESETS = ["Facebook", "Instagram", "LinkedIn", "YouTube", "X"];
 
@@ -79,6 +80,7 @@ export default function BusinessCards({ previewRows }: { previewRows?: BusinessC
 
   const [rows, setRows] = useState<BusinessCard[]>(previewRows ?? []);
   const [loading, setLoading] = useState(!preview);
+  const [needsMigration, setNeedsMigration] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
@@ -96,10 +98,24 @@ export default function BusinessCards({ previewRows }: { previewRows?: BusinessC
   async function load() {
     if (preview) return;
     setLoading(true);
-    const { data, error } = await supabase.from("business_cards").select("*").order("created_at", { ascending: true });
-    setErr(error ? messageFromError(error) : null);
-    setRows(((data as Record<string, unknown>[]) ?? []).map(asCard));
-    setLoading(false);
+    try {
+      const { data, error } = await supabase.from("business_cards").select("*").order("created_at", { ascending: true });
+      if (isMissingCardsTable(error)) {
+        setNeedsMigration(true);
+        setErr(null);
+        setRows([]);
+        return;
+      }
+      setNeedsMigration(false);
+      setErr(error ? messageFromError(error) : null);
+      setRows(((data as Record<string, unknown>[]) ?? []).map(asCard));
+    } catch {
+      setNeedsMigration(false);
+      setErr("Мэдээлэл ачаалахад алдаа гарлаа.");
+      setRows([]);
+    } finally {
+      setLoading(false);
+    }
   }
 
   useEffect(() => {
@@ -270,12 +286,17 @@ export default function BusinessCards({ previewRows }: { previewRows?: BusinessC
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 12 }}>
         <PageTitle title="Нэрийн хуудас" sub="Нийтийн холбоо барих" />
-        {canCreate && <Btn onClick={openCreate}>+ НЭРИЙН ХУУДАС</Btn>}
+        {canCreate && !needsMigration && <Btn onClick={openCreate}>+ НЭРИЙН ХУУДАС</Btn>}
       </div>
       {notice && <div style={{ marginBottom: 12, fontFamily: fonts.body, color: "#2e7d32", fontSize: 14 }}>{notice}</div>}
-      {err && !showForm && <div style={{ marginBottom: 12, fontFamily: fonts.body, color: "#b3361f", fontSize: 14 }}>{err}</div>}
+      {needsMigration && (
+        <Card>
+          <div style={{ fontFamily: fonts.body, fontSize: 15, color: C.dark, lineHeight: 1.6 }}>{MIGRATION_MISSING_MN}</div>
+        </Card>
+      )}
+      {err && !showForm && !needsMigration && <div style={{ marginBottom: 12, fontFamily: fonts.body, color: "#b3361f", fontSize: 14 }}>{err}</div>}
 
-      <Card style={{ padding: 0, overflow: "auto" }}>
+      {!needsMigration && <Card style={{ padding: 0, overflow: "auto" }}>
         {loading ? (
           <div style={{ padding: 24, fontFamily: fonts.mono, color: C.muted }}>Ачааллаж байна…</div>
         ) : rows.length === 0 ? (
@@ -330,7 +351,7 @@ export default function BusinessCards({ previewRows }: { previewRows?: BusinessC
             </tbody>
           </table>
         )}
-      </Card>
+      </Card>}
 
       {showForm && (
         <Modal title={editing ? "Нэрийн хуудас засах" : "Шинэ нэрийн хуудас"} onClose={() => setShowForm(false)} maxWidth={680}>
