@@ -10,6 +10,7 @@ import Reports from "./pages/Reports";
 import Roadmap from "./pages/Roadmap";
 import Users from "./pages/Users";
 import AuditLog from "./pages/AuditLog";
+import BusinessCards from "./pages/BusinessCards";
 
 function Loading() {
   return (
@@ -44,6 +45,7 @@ export default function ErpApp() {
         <Route path="files" element={<Files />} />
         <Route path="reports" element={<Reports />} />
         <Route path="roadmap" element={<Roadmap />} />
+        <Route path="cards" element={<BusinessCards />} />
         <Route path="audit" element={<AuditLog />} />
         <Route path="users" element={<Users />} />
         <Route path="*" element={<Navigate to="/app" replace />} />

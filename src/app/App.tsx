@@ -564,7 +564,10 @@ export default function App() {
             <img src="/images/logo.svg" alt="" width={26} height={26} />
             <span style={{ fontFamily: "var(--font-brand)", fontSize: 13, fontWeight: 800, color: "#fff", letterSpacing: "0.04em" }}>ЭРДЭНЭС ГАН ТӨМӨР ХХК</span>
           </div>
-          <span style={{ fontFamily: "var(--font-brand)", fontWeight: 600, fontSize: 12, color: "#fff" }}>www.erdenesgantumur.mn · {PHONES.join(" · ")}</span>
+          <span style={{ fontFamily: "var(--font-brand)", fontWeight: 600, fontSize: 12, color: "#fff" }}>
+            <a href="/card" style={{ color: "#fff", textDecoration: "underline", textUnderlineOffset: 3 }}>Нэрийн хуудас</a>
+            {" · "}www.erdenesgantumur.mn · {PHONES.join(" · ")}
+          </span>
           <span style={{ fontSize: 12, color: "rgba(255,255,255,0.8)" }}>© 2026 · Дархан-Уул, Монгол Улс</span>
         </div>
       </footer>
