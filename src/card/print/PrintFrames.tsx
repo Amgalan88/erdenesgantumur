@@ -95,7 +95,7 @@ export function PrintPageFrame({
               top: `${slot.y}mm`,
               width: `${geometry.cardWidth}mm`,
               height: `${geometry.cardHeight}mm`,
-              boxShadow: "inset 0 0 0 0.25mm rgba(243,112,33,0.85)",
+              boxShadow: "inset 0 0 0 0.2mm rgba(201,125,46,0.9)",
               pointerEvents: "none",
             }}
           />

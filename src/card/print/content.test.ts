@@ -19,18 +19,22 @@ describe("defaultPrintForm", () => {
     expect(form.company).toBe(STATIC_CARD.company);
     expect(form.phones).toEqual(["8801-9166", "8520-5258", "9908-4178"]);
     expect(form.email).toBe("erdenesgantumur@gmail.com");
-    expect(form.address).toContain("Дархан-Уул");
+    expect(form.address).toContain("Дархан-Уул аймаг, Орхон сум,");
+    expect(form.address).toContain("2-р баг, Их булгийн хөндий 1-106 тоот");
+    expect(form.qrMode).toBe("url");
+    expect(form.qrCustomUrl).toBe("https://www.erdenesgantumur.mn");
     expect(form.logoDataUrl).toBeNull();
     expect(form.qrEnabled).toBe(true);
   });
 });
 
 describe("qrPayload", () => {
-  it("points the card QR at the public /card URL", () => {
+  it("defaults to the company site and still offers the public card URL", () => {
     const form = defaultPrintForm();
-    expect(qrPayload(form)).toBe(CARD_PUBLIC_URL);
+    expect(qrPayload(form)).toBe("https://www.erdenesgantumur.mn");
+    expect(qrPayload({ ...form, qrMode: "card" })).toBe(CARD_PUBLIC_URL);
     expect(CARD_PUBLIC_URL).toBe("https://www.erdenesgantumur.mn/card/erdenes-gan-tumur");
-    expect(qrBoxMm(CARD_PUBLIC_URL)).toBeGreaterThanOrEqual(16);
+    expect(qrBoxMm(CARD_PUBLIC_URL)).toBe(18);
   });
 
   it("uses a custom http(s) URL and rejects other schemes", () => {
@@ -58,34 +62,20 @@ describe("qrPayload", () => {
 });
 
 describe("cardView", () => {
-  it("keeps a blank name off the card and falls back to the company", () => {
+  it("prints a person's name and title, and the company as a header line", () => {
     const view = cardView(defaultPrintForm());
-    expect(view.fullName).toBe("Эрдэнэс Ган Төмөр ХХК");
-    expect(view.jobTitle).toBe("");
-    expect(view.showCompany).toBe(false);
     expect(view.logoSrc).toBe("/images/logo.svg");
-    expect(view.websiteLabel).toContain("erdenesgantumur.mn");
-    expect(view.headerTitle).toBe("ERDENES GAN TUMUR LLC");
-  });
+    expect(view.companyLine).toBe("ЭРДЭНЭС ГАН ТӨМӨР ХХК");
 
-  it("prints a person's name and title without repeating a matching company", () => {
     const person = cardView({
       ...defaultPrintForm(),
       fullName: "Болд Бат",
       jobTitle: "Захирал",
-      company: "Эрдэнэс Ган Төмөр ХХК",
+      theme: "ivory",
     });
     expect(person.fullName).toBe("Болд Бат");
     expect(person.jobTitle).toBe("Захирал");
-    expect(person.showCompany).toBe(true);
-    expect(person.headerTitle).toBe("Эрдэнэс Ган Төмөр ХХК");
-
-    const same = cardView({ ...defaultPrintForm(), fullName: "Эрдэнэс Ган Төмөр ХХК", jobTitle: "Захирал" });
-    expect(same.showCompany).toBe(false);
-    expect(same.jobTitle).toBe("Захирал");
-
-    const blank = cardView({ ...defaultPrintForm(), fullName: "  ", company: "", jobTitle: "Захирал" });
-    expect(blank.fullName).toBe("");
-    expect(blank.jobTitle).toBe("Захирал");
+    expect(person.theme).toBe("ivory");
+    expect(person.companyLine).toBe("ЭРДЭНЭС ГАН ТӨМӨР ХХК");
   });
 });

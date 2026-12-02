@@ -1,9 +1,33 @@
-import { PDFDocument, rgb, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
+import {
+  PDFDocument,
+  PDFDict,
+  PDFName,
+  PDFOperator,
+  type PDFFont,
+  type PDFImage,
+  type PDFPage,
+  type PDFRef,
+  clip,
+  endPath,
+  popGraphicsState,
+  pushGraphicsState,
+  rectangle,
+  rgb,
+} from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
-import QRCode from "qrcode";
-import { BRAND, SPEC, hexToRgb } from "./brand";
+import { hexToRgb } from "./brand";
 import { cardView, type CardViewModel, type PrintForm } from "./content";
 import { cropMarkLines, printGeometry, type PrintGeometry, type TrimSlot } from "./geometry";
+import {
+  FOIL_STOPS,
+  LUX,
+  baselineFromTop,
+  contactBlocks,
+  faceLayout,
+  fitTrackedSize,
+  palette,
+  qrMatrix,
+} from "./luxury";
 
 const PT = 72 / 25.4;
 
@@ -15,18 +39,13 @@ export interface BrandFonts {
 
 export interface PdfAssets {
   fonts: BrandFonts;
-  loadImage?: (src: string, sizePx: number, shape: "rounded" | "circle") => Promise<Uint8Array | null>;
+  loadImage?: (src: string) => Promise<Uint8Array | null>;
 }
 
 interface Fonts {
   regular: PDFFont;
   semibold: PDFFont;
   bold: PDFFont;
-}
-
-interface Images {
-  logo: PDFImage | null;
-  photo: PDFImage | null;
 }
 
 function paint(hex: string) {
@@ -39,8 +58,12 @@ function clean(text: string): string {
 }
 
 class Pen {
+  private foilFn: PDFRef | null = null;
+  private foilSeq = 0;
+
   constructor(
     private page: PDFPage,
+    private doc: PDFDocument,
     private pageHeightMm: number,
   ) {}
 
@@ -63,16 +86,18 @@ class Pen {
     });
   }
 
-  text(font: PDFFont, text: string, x: number, baselineFromTop: number, sizeMm: number, hex: string) {
+  text(font: PDFFont, text: string, x: number, baselineFromTopMm: number, sizeMm: number, hex: string, trackingEm = 0) {
     const value = clean(text);
     if (!value) return;
+    if (trackingEm) this.page.pushOperators(PDFOperator.of("Tc" as never, [trackingEm.toFixed(4)]));
     this.page.drawText(value, {
       font,
       size: this.pt(sizeMm),
       x: this.pt(x),
-      y: this.y(baselineFromTop),
+      y: this.y(baselineFromTopMm),
       color: paint(hex),
     });
+    if (trackingEm) this.page.pushOperators(PDFOperator.of("Tc" as never, ["0"]));
   }
 
   width(font: PDFFont, text: string, sizeMm: number): number {
@@ -94,182 +119,177 @@ class Pen {
     this.page.drawLine({
       start: { x: this.pt(x1), y: this.y(y1) },
       end: { x: this.pt(x2), y: this.y(y2) },
-      thickness: 0.4,
-      color: rgb(0.11, 0.14, 0.18),
+      thickness: 0.35,
+      color: rgb(0.12, 0.13, 0.15),
     });
   }
+
+  foil(x: number, y: number, w: number, h: number) {
+    if (w <= 0 || h <= 0) return;
+    const xPt = this.pt(x);
+    const yPt = this.y(y + h);
+    const wPt = this.pt(w);
+    const hPt = this.pt(h);
+    const name = this.shading(xPt, yPt + hPt / 2, xPt + wPt, yPt + hPt / 2);
+    this.page.pushOperators(
+      pushGraphicsState(),
+      rectangle(xPt, yPt, wPt, hPt),
+      clip(),
+      endPath(),
+      PDFOperator.of("sh" as never, [PDFName.of(name)]),
+      popGraphicsState(),
+    );
+  }
+
+  private shading(x0: number, y0: number, x1: number, y1: number): string {
+    const fn = this.functionRef();
+    const shading = this.doc.context.obj({
+      Type: "Shading",
+      ShadingType: 2,
+      ColorSpace: "DeviceRGB",
+      Coords: [x0, y0, x1, y1],
+      Function: fn,
+      Extend: [true, true],
+    });
+    const ref = this.doc.context.register(shading);
+    const resources = this.page.node.normalizedEntries().Resources;
+    let dict = resources.lookupMaybe(PDFName.of("Shading"), PDFDict);
+    if (!dict) {
+      dict = this.doc.context.obj({});
+      resources.set(PDFName.of("Shading"), dict);
+    }
+    this.foilSeq += 1;
+    const key = `Fo${this.foilSeq}`;
+    dict.set(PDFName.of(key), ref);
+    return key;
+  }
+
+  private functionRef(): PDFRef {
+    if (this.foilFn) return this.foilFn;
+    const functions = [];
+    const bounds: number[] = [];
+    const encode: number[] = [];
+    for (let i = 0; i < FOIL_STOPS.length - 1; i += 1) {
+      functions.push(
+        this.doc.context.obj({
+          FunctionType: 2,
+          Domain: [0, 1],
+          C0: rgbParts(FOIL_STOPS[i].hex),
+          C1: rgbParts(FOIL_STOPS[i + 1].hex),
+          N: 1,
+        }),
+      );
+      if (i < FOIL_STOPS.length - 2) bounds.push(FOIL_STOPS[i + 1].t);
+      encode.push(0, 1);
+    }
+    const fn = this.doc.context.obj({
+      FunctionType: 3,
+      Domain: [0, 1],
+      Functions: functions,
+      Bounds: bounds,
+      Encode: encode,
+    });
+    this.foilFn = this.doc.context.register(fn);
+    return this.foilFn;
+  }
 }
 
-function wrap(pen: Pen, font: PDFFont, text: string, sizeMm: number, maxWidth: number): string[] {
-  const value = clean(text);
-  if (!value) return [];
-  const lines: string[] = [];
-  let line = "";
-  for (const word of value.split(" ")) {
-    const next = line ? `${line} ${word}` : word;
-    if (pen.width(font, next, sizeMm) <= maxWidth) {
-      line = next;
-      continue;
-    }
-    if (line) lines.push(line);
-    if (pen.width(font, word, sizeMm) <= maxWidth) {
-      line = word;
-      continue;
-    }
-    let chunk = "";
-    for (const ch of word) {
-      const trial = chunk + ch;
-      if (chunk && pen.width(font, trial, sizeMm) > maxWidth) {
-        lines.push(chunk);
-        chunk = ch;
-      } else {
-        chunk = trial;
-      }
-    }
-    line = chunk;
-  }
-  if (line) lines.push(line);
-  return lines;
+function rgbParts(hex: string): number[] {
+  const c = hexToRgb(hex);
+  return [c.r, c.g, c.b];
 }
 
-function fitLines(pen: Pen, font: PDFFont, text: string, maxWidth: number, maxSize: number, minSize: number, maxLines: number) {
-  let size = maxSize;
-  while (size > minSize + 0.01) {
-    const lines = wrap(pen, font, text, size, maxWidth);
-    if (lines.length <= maxLines) return { lines, size };
-    size = Math.round((size - 0.12) * 100) / 100;
-  }
-  return { lines: wrap(pen, font, text, minSize, maxWidth).slice(0, maxLines), size: minSize };
-}
-
-function drawLines(pen: Pen, font: PDFFont, lines: string[], x: number, top: number, size: number, hex: string): number {
-  let cursor = top;
-  for (const line of lines) {
-    pen.text(font, line, x, cursor + size * 0.72, size, hex);
-    cursor += size * 1.18;
-  }
-  return cursor;
+function measure(pen: Pen, font: PDFFont) {
+  return (text: string, sizeMm: number) => pen.width(font, text, sizeMm);
 }
 
 function drawQr(pen: Pen, value: string, x: number, y: number, size: number) {
-  const level = value.startsWith("BEGIN:VCARD") ? "L" : "M";
-  const qr = QRCode.create(value, { errorCorrectionLevel: level });
-  const count = qr.modules.size;
-  const cell = size / count;
-  for (let row = 0; row < count; row += 1) {
-    for (let col = 0; col < count; col += 1) {
-      if (!qr.modules.get(row, col)) continue;
-      pen.rect(x + col * cell, y + row * cell, cell + 0.015, cell + 0.015, BRAND.navy);
+  const matrix = qrMatrix(value);
+  const units = matrix.size + matrix.quiet * 2;
+  const cell = size / units;
+  pen.rect(x, y, size, size, LUX.cream);
+  const inset = matrix.quiet * cell;
+  for (let row = 0; row < matrix.size; row += 1) {
+    for (let col = 0; col < matrix.size; col += 1) {
+      if (!matrix.get(row, col)) continue;
+      pen.rect(x + inset + col * cell, y + inset + row * cell, cell + 0.012, cell + 0.012, LUX.charcoal);
     }
   }
 }
 
-function drawFront(pen: Pen, slot: TrimSlot, geometry: PrintGeometry, view: CardViewModel, fonts: Fonts, images: Images) {
-  const bleed = geometry.bleed;
+function drawFront(pen: Pen, slot: TrimSlot, geometry: PrintGeometry, view: CardViewModel, fonts: Fonts, logo: PDFImage | null) {
+  const box = faceLayout(geometry.cardWidth, geometry.cardHeight);
+  const colors = palette(view.theme);
   const x = slot.x;
   const y = slot.y;
-  const w = geometry.cardWidth;
-  const h = geometry.cardHeight;
-  pen.rect(x - bleed, y - bleed, w + bleed * 2, h + bleed * 2, BRAND.navy);
-  pen.rect(x - bleed, y + h - SPEC.bar, w + bleed * 2, SPEC.bar + bleed, BRAND.orange);
-  pen.rect(x - bleed, y + h - SPEC.bar, bleed + 26, SPEC.bar + bleed, BRAND.blue);
+  const bleed = geometry.bleed;
+  pen.rect(x - bleed, y - bleed, geometry.cardWidth + bleed * 2, geometry.cardHeight + bleed * 2, colors.bg);
+  const foil = (item: { x: number; y: number; w: number; h: number }) => pen.foil(x + item.x, y + item.y, item.w, item.h);
+  foil(box.topRule);
+  if (logo) pen.image(logo, x + box.logo.x, y + box.logo.y, box.logo.w, box.logo.h);
 
-  const pad = SPEC.pad;
-  const contentX = x + pad;
-  const contentW = w - pad * 2;
-  const headerTop = y + 3.8;
-  if (images.logo) pen.image(images.logo, contentX, headerTop, SPEC.logo, SPEC.logo);
-
-  const photo = images.photo ? SPEC.photo : 0;
-  const textX = contentX + SPEC.logo + 2.8;
-  const textW = Math.max(20, contentW - SPEC.logo - 2.8 - (photo ? photo + 2.2 : 0));
-  const title = fitLines(pen, fonts.bold, view.headerTitle, textW, 2.45, 1.7, 2);
-  const sub = fitLines(pen, fonts.semibold, view.headerSub, textW, 1.7, 1.3, 1);
-  const titleBlock = title.lines.length * title.size * 1.18 + 0.55 + sub.size * 1.18;
-  const textTop = headerTop + Math.max(0, (SPEC.logo - titleBlock) / 2);
-  let cursor = drawLines(pen, fonts.bold, title.lines, textX, textTop, title.size, BRAND.white);
-  cursor += 0.45;
-  drawLines(pen, fonts.semibold, sub.lines, textX, cursor, sub.size, BRAND.blueSoft);
-  if (images.photo) pen.image(images.photo, x + w - pad - photo, headerTop, photo, photo);
-
-  const name = fitLines(pen, fonts.bold, view.fullName, contentW, 4.9, 3.15, 2);
-  const job = view.jobTitle ? fitLines(pen, fonts.semibold, view.jobTitle, contentW, 2.6, 2.05, 2) : null;
-  const company = view.showCompany ? fitLines(pen, fonts.semibold, view.company, contentW, 2.35, 1.9, 2) : null;
-  let block = name.lines.length * name.size * 1.18;
-  if (job) block += 1.05 + job.lines.length * job.size * 1.18;
-  if (company) block += 0.65 + company.lines.length * company.size * 1.18;
-  const spaceTop = headerTop + SPEC.logo + 1.6;
-  const spaceBottom = y + h - SPEC.bar - 2.6;
-  let nameTop = spaceTop + Math.max(0, (spaceBottom - spaceTop - block) / 2);
-  if (nameTop + block > spaceBottom) nameTop = Math.max(spaceTop, spaceBottom - block);
-  cursor = drawLines(pen, fonts.bold, name.lines, contentX, nameTop, name.size, BRAND.white);
-  if (job) {
-    cursor += 0.85;
-    cursor = drawLines(pen, fonts.semibold, job.lines, contentX, cursor, job.size, BRAND.blueSoft);
+  if (view.companyLine) {
+    const size = fitTrackedSize(view.companyLine, box.company.w, box.company.max, box.company.min, box.company.tracking, measure(pen, fonts.semibold));
+    const line = Math.max(size * 1.2, 2.2);
+    const top = box.logo.y + (box.logo.h - line) / 2;
+    pen.text(fonts.semibold, view.companyLine, x + box.company.x, y + baselineFromTop(top, size, line), size, colors.text, box.company.tracking);
   }
-  if (company) {
-    cursor += 0.5;
-    drawLines(pen, fonts.semibold, company.lines, contentX, cursor, company.size, "#d5deee");
-  }
+
+  const nameSize = fitTrackedSize(view.fullName, box.name.w, box.name.size, box.name.min, box.name.tracking, measure(pen, fonts.semibold));
+  pen.text(
+    fonts.semibold,
+    view.fullName,
+    x + box.name.x,
+    y + baselineFromTop(box.name.y, nameSize, box.name.h),
+    nameSize,
+    colors.text,
+    box.name.tracking,
+  );
+
+  const titleSize = fitTrackedSize(view.jobTitle, box.title.w, box.title.size, box.title.min, box.title.tracking, measure(pen, fonts.regular));
+  pen.text(
+    fonts.regular,
+    view.jobTitle,
+    x + box.title.x,
+    y + baselineFromTop(box.title.y, titleSize, box.title.h),
+    titleSize,
+    colors.gold,
+    box.title.tracking,
+  );
+
+  foil(box.accent);
+  foil(box.bottomRule);
 }
 
-function drawBack(pen: Pen, slot: TrimSlot, geometry: PrintGeometry, view: CardViewModel, fonts: Fonts, images: Images) {
-  const bleed = geometry.bleed;
+function drawBack(pen: Pen, slot: TrimSlot, geometry: PrintGeometry, view: CardViewModel, fonts: Fonts) {
+  const box = faceLayout(geometry.cardWidth, geometry.cardHeight);
+  const colors = palette(view.theme);
   const x = slot.x;
   const y = slot.y;
-  const w = geometry.cardWidth;
-  const h = geometry.cardHeight;
-  pen.rect(x - bleed, y - bleed, w + bleed * 2, h + bleed * 2, BRAND.white);
-  pen.rect(x - bleed, y - bleed, w + bleed * 2, bleed + SPEC.headerBand, BRAND.navy);
-  pen.rect(x - bleed, y + SPEC.headerBand, w + bleed * 2, SPEC.accent, BRAND.orange);
+  const bleed = geometry.bleed;
+  pen.rect(x - bleed, y - bleed, geometry.cardWidth + bleed * 2, geometry.cardHeight + bleed * 2, colors.bg);
+  const foil = (item: { x: number; y: number; w: number; h: number }) => pen.foil(x + item.x, y + item.y, item.w, item.h);
+  foil(box.backTop);
+  foil(box.vRule);
+  foil(box.backBottom);
 
-  const pad = SPEC.pad;
-  const logoTop = y + SPEC.headerBand - 1.9 - SPEC.backLogo;
-  if (images.logo) pen.image(images.logo, x + pad, logoTop, SPEC.backLogo, SPEC.backLogo);
-  const hx = x + pad + SPEC.backLogo + 2.4;
-  const hw = Math.max(24, w - pad - 3.2 - SPEC.backLogo - 2.4);
-  const header = view.company || view.fullName;
-  const subText = view.websiteLabel || "DARKHAN-UUL · MONGOLIA";
-  const headerTitle = fitLines(pen, fonts.bold, header, hw, 2.55, 1.8, 1);
-  const headerSub = fitLines(pen, fonts.semibold, subText, hw, 1.6, 1.25, 1);
-  const block = headerTitle.size * 1.18 + 0.4 + headerSub.size * 1.18;
-  const textTop = logoTop + Math.max(0, (SPEC.backLogo - block) / 2);
-  let cursor = drawLines(pen, fonts.bold, headerTitle.lines, hx, textTop, headerTitle.size, BRAND.white);
-  cursor += 0.25;
-  drawLines(pen, fonts.semibold, headerSub.lines, hx, cursor, headerSub.size, BRAND.blueSoft);
-
-  const bodyTop = y + SPEC.headerBand + SPEC.accent + 1.7;
-  const bodyBottom = y + h - 2.6;
-  const bodyH = Math.max(8, bodyBottom - bodyTop);
-  const qr = view.qrValue ? view.qrBoxMm : 0;
-  const textW = Math.max(24, w - pad - 3.2 - (qr ? qr + SPEC.backGap : 0));
-  const rows: { label: string; value: string }[] = [];
-  if (view.phones.length) rows.push({ label: "УТАС", value: view.phones.join(" · ") });
-  if (view.email) rows.push({ label: "И-МЭЙЛ", value: view.email });
-  if (view.address) rows.push({ label: "ХАЯГ", value: view.address });
-
-  const prepared = rows.map((row) => ({
-    label: row.label,
-    lines: wrap(pen, fonts.semibold, row.value, 2.2, textW),
-  }));
-  const rowHeight = (lines: string[]) => 1.45 + 0.35 + Math.max(1, lines.length) * 2.2 * 1.22;
-  const gap = 1.45;
-  const stack = prepared.reduce((sum, row) => sum + rowHeight(row.lines), 0) + gap * Math.max(0, prepared.length - 1);
-  let top = bodyTop + Math.max(0, (bodyH - (prepared.length ? stack : 3)) / 2);
-  if (!prepared.length) {
-    pen.text(fonts.regular, "Холбоо барих мэдээлэл оруулна уу", x + pad, top + 2.2, 2.1, BRAND.muted);
-  }
-  for (const row of prepared) {
-    pen.text(fonts.bold, row.label, x + pad, top + 1.45 * 0.72, 1.45, BRAND.muted);
-    drawLines(pen, fonts.semibold, row.lines, x + pad, top + 1.7, 2.2, BRAND.ink);
-    top += rowHeight(row.lines) + gap;
+  const blocks = contactBlocks({
+    phones: view.phones,
+    email: view.email,
+    website: view.websiteLabel,
+    addressLines: view.addressLines,
+  });
+  for (const block of blocks) {
+    pen.text(fonts.semibold, block.label, x + box.columnX, y + baselineFromTop(block.labelY, 1.45, 1.7), 1.45, colors.label, 0.18);
+    const font = block.regular ? fonts.regular : fonts.semibold;
+    block.lines.forEach((line, index) => {
+      const top = block.valueY + index * 2.7;
+      const size = fitTrackedSize(line, box.columnW, 2.2, 1.45, 0, measure(pen, font));
+      pen.text(font, line, x + box.columnX, y + baselineFromTop(top, size, 2.7), size, colors.text, 0);
+    });
   }
 
-  if (view.qrValue) {
-    const qrX = x + w - 3.2 - qr;
-    const qrTop = bodyTop + Math.max(0, (bodyH - qr) / 2);
-    drawQr(pen, view.qrValue, qrX, qrTop, qr);
-  }
+  if (view.qrValue) drawQr(pen, view.qrValue, x + box.qr.x, y + box.qr.y, box.qr.size);
 }
 
 function addSide(
@@ -278,14 +298,14 @@ function addSide(
   side: "front" | "back",
   view: CardViewModel,
   fonts: Fonts,
-  images: Images,
+  logo: PDFImage | null,
 ) {
   const page = doc.addPage([geometry.pageWidth * PT, geometry.pageHeight * PT]);
-  const pen = new Pen(page, geometry.pageHeight);
+  const pen = new Pen(page, doc, geometry.pageHeight);
   const slots = side === "front" ? geometry.slots : geometry.backSlots;
   for (const slot of slots) {
-    if (side === "front") drawFront(pen, slot, geometry, view, fonts, images);
-    else drawBack(pen, slot, geometry, view, fonts, images);
+    if (side === "front") drawFront(pen, slot, geometry, view, fonts, logo);
+    else drawBack(pen, slot, geometry, view, fonts);
   }
   for (const mark of cropMarkLines(geometry, slots)) pen.line(mark.x1, mark.y1, mark.x2, mark.y2);
 }
@@ -325,18 +345,14 @@ export async function buildCardPdf(form: PrintForm, assets: PdfAssets): Promise<
     semibold: await doc.embedFont(assets.fonts.semibold, { subset: true }),
     bold: await doc.embedFont(assets.fonts.bold, { subset: true }),
   };
-  const images: Images = { logo: null, photo: null };
+  let logo: PDFImage | null = null;
   if (assets.loadImage) {
-    const logoPng = await assets.loadImage(view.logoSrc, 640, "rounded");
-    if (logoPng) images.logo = await doc.embedPng(logoPng);
-    if (view.photoSrc) {
-      const photoPng = await assets.loadImage(view.photoSrc, 640, "circle");
-      if (photoPng) images.photo = await doc.embedPng(photoPng);
-    }
+    const png = await assets.loadImage(view.logoSrc);
+    if (png) logo = await doc.embedPng(png);
   }
 
-  addSide(doc, geometry, "front", view, fonts, images);
-  addSide(doc, geometry, "back", view, fonts, images);
+  addSide(doc, geometry, "front", view, fonts, logo);
+  addSide(doc, geometry, "back", view, fonts, logo);
   doc.setTitle(`Нэрийн хуудас — ${view.fullName}`);
   doc.setAuthor(view.company || "Эрдэнэс Ган Төмөр ХХК");
   doc.setSubject("Хэвлэмэл нэрийн хуудас");
