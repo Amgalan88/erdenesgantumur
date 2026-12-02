@@ -27,7 +27,7 @@ const NAV = [
   { id: "contact", label: "Холбоо барих" },
 ];
 
-const PHONES = ["8801-9166", "8520-5258", "9908-4178"];
+const PHONES = ["8801-9166", "8520-5258", "9908-4178", "9910-4989"];
 const EMAIL = "erdenesgantumur@gmail.com";
 const ADDRESS = "Дархан-Уул аймаг, Орхон сум, 2-р баг, Их булгийн хөндий 1-106 тоот";
 
