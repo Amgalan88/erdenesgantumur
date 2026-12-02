@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState } from "react";
 import type { CardViewModel } from "./content";
+import { frontQrSvg } from "./frontQr";
 import { FOIL, contactBlocks, faceLayout, fitTrackedSize, palette, type Box } from "./luxury";
 
 const faceFont = "Montserrat, var(--font-brand), sans-serif";
@@ -53,6 +54,7 @@ function Front({ view, bleed, width, height }: { view: CardViewModel; bleed: num
   const nameSize = useFit(view.fullName, box.name.w, box.name.size, box.name.min, box.name.tracking, 600);
   const titleSize = useFit(view.jobTitle, box.title.w, box.title.size, box.title.min, box.title.tracking, 400);
   const companySize = useFit(view.companyLine, box.company.w, box.company.max, box.company.min, box.company.tracking, 600);
+  const taglineSize = useFit(view.tagline, box.tagline.w, box.tagline.size, box.tagline.min, box.tagline.tracking, 600);
   const companyLine = Math.max(companySize * 1.2, 2.2);
   const companyTop = box.logo.y + (box.logo.h - companyLine) / 2;
 
@@ -128,6 +130,39 @@ function Front({ view, bleed, width, height }: { view: CardViewModel; bleed: num
         {view.jobTitle}
       </div>
       <Foil bleed={bleed} box={box.accent} />
+      <div
+        style={{
+          position: "absolute",
+          left: `${bleed + box.tagline.x}mm`,
+          top: `${bleed + box.tagline.y}mm`,
+          width: `${box.tagline.w}mm`,
+          height: `${box.tagline.h}mm`,
+          fontWeight: 600,
+          fontSize: `${taglineSize}mm`,
+          lineHeight: `${box.tagline.h}mm`,
+          letterSpacing: `${box.tagline.tracking}em`,
+          paddingLeft: `${box.tagline.tracking}em`,
+          color: colors.gold,
+          textAlign: "center",
+          whiteSpace: "nowrap",
+          overflow: "hidden",
+        }}
+      >
+        {view.tagline}
+      </div>
+      {view.qrValue && (
+        <div
+          className="card-front-qr"
+          style={{
+            position: "absolute",
+            left: `${bleed + box.frontQr.x}mm`,
+            top: `${bleed + box.frontQr.y}mm`,
+            width: `${box.frontQr.size}mm`,
+            height: `${box.frontQr.size}mm`,
+          }}
+          dangerouslySetInnerHTML={{ __html: frontQrSvg(view.qrValue, view.theme, view.logoSrc) }}
+        />
+      )}
       <Foil bleed={bleed} box={box.bottomRule} />
     </div>
   );

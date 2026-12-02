@@ -3,7 +3,7 @@ import { STATIC_CARD } from "../fallback";
 import { displayUrl, safeHttpUrl } from "../model";
 import { escapeVCard, normalizeTel } from "../../lib/vcard";
 import type { CardSizeId, PrintLayout } from "./geometry";
-import { DEFAULT_ADDRESS, NAME_PLACEHOLDER, QR_MM, SITE_URL, TITLE_PLACEHOLDER, addressLines, type CardTheme } from "./luxury";
+import { DEFAULT_ADDRESS, NAME_PLACEHOLDER, QR_MM, SITE_URL, TAGLINE, TITLE_PLACEHOLDER, addressLines, type CardTheme } from "./luxury";
 
 export const CARD_PUBLIC_URL = `https://www.erdenesgantumur.mn/card/${STATIC_CARD.slug}`;
 export const DEFAULT_LOGO_SRC = STATIC_CARD.logo_path || "/images/logo.svg";
@@ -37,6 +37,7 @@ export interface CardViewModel {
   jobTitle: string;
   company: string;
   companyLine: string;
+  tagline: string;
   phones: string[];
   email: string;
   websiteLabel: string;
@@ -157,6 +158,7 @@ export function cardView(form: PrintForm): CardViewModel {
     jobTitle: enteredTitle || TITLE_PLACEHOLDER,
     company,
     companyLine: company.toLocaleUpperCase("mn"),
+    tagline: TAGLINE.toLocaleUpperCase("mn"),
     phones,
     email: form.email.trim(),
     websiteLabel,

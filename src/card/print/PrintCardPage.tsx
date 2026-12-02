@@ -256,7 +256,7 @@ export default function PrintCardPage() {
   return (
     <div style={{ minHeight: "100vh", background: BRAND.bg, color: BRAND.ink, fontFamily: "var(--font-body)" }}>
       <style>{`
-        .card-qr svg{width:100%;height:100%;display:block}
+        .card-qr svg,.card-front-qr svg{width:100%;height:100%;display:block}
         .print-root{display:none}
         @page{size:${geometry.pageWidth}mm ${geometry.pageHeight}mm;margin:0}
         @media print{

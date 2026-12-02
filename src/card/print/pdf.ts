@@ -7,15 +7,26 @@ import {
   type PDFImage,
   type PDFPage,
   type PDFRef,
+  appendBezierCurve,
   clip,
+  clipEvenOdd,
+  closePath,
   endPath,
+  fill,
+  lineTo,
+  moveTo,
   popGraphicsState,
   pushGraphicsState,
   rectangle,
   rgb,
+  setFillingRgbColor,
+  setLineWidth,
+  setStrokingRgbColor,
+  stroke,
 } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import { hexToRgb } from "./brand";
+import { chamferRect, frontQrArtwork, type Pt } from "./frontQr";
 import { cardView, type CardViewModel, type PrintForm } from "./content";
 import { cropMarkLines, printGeometry, type PrintGeometry, type TrimSlot } from "./geometry";
 import {
@@ -27,6 +38,7 @@ import {
   fitTrackedSize,
   palette,
   qrMatrix,
+  trackedWidth,
 } from "./luxury";
 
 const PT = 72 / 25.4;
@@ -60,6 +72,7 @@ function clean(text: string): string {
 class Pen {
   private foilFn: PDFRef | null = null;
   private foilSeq = 0;
+  private shadeFns = new Map<string, PDFRef>();
 
   constructor(
     private page: PDFPage,
@@ -89,7 +102,9 @@ class Pen {
   text(font: PDFFont, text: string, x: number, baselineFromTopMm: number, sizeMm: number, hex: string, trackingEm = 0) {
     const value = clean(text);
     if (!value) return;
-    if (trackingEm) this.page.pushOperators(PDFOperator.of("Tc" as never, [trackingEm.toFixed(4)]));
+    // PDF-ийн Tc нь цэгийн хэмжээтэй. CSS-ийн em-тэй тааруулж фонтын хэмжээгээр үржүүлнэ.
+    const spacing = trackingEm * this.pt(sizeMm);
+    if (trackingEm) this.page.pushOperators(PDFOperator.of("Tc" as never, [spacing.toFixed(4)]));
     this.page.drawText(value, {
       font,
       size: this.pt(sizeMm),
@@ -192,6 +207,129 @@ class Pen {
     this.foilFn = this.doc.context.register(fn);
     return this.foilFn;
   }
+
+  private loops(paths: Pt[][], x: number, y: number) {
+    const ops = [];
+    for (const loop of paths) {
+      loop.forEach((point, index) => {
+        const op = index === 0 ? moveTo : lineTo;
+        ops.push(op(this.pt(x + point.x), this.y(y + point.y)));
+      });
+      ops.push(closePath());
+    }
+    return ops;
+  }
+
+  private paintRgb(hex: string) {
+    const c = hexToRgb(hex);
+    return setFillingRgbColor(c.r, c.g, c.b);
+  }
+
+  fillShape(paths: Pt[][], x: number, y: number, hex: string) {
+    this.page.pushOperators(this.paintRgb(hex), ...this.loops(paths, x, y), fill());
+  }
+
+  punchShape(paths: Pt[][], x: number, y: number, hex: string) {
+    this.page.pushOperators(this.paintRgb(hex), ...this.loops(paths, x, y), PDFOperator.of("f*" as never, []));
+  }
+
+  shadeShape(paths: Pt[][], x: number, y: number, stops: { t: number; hex: string }[], axis: { x1: number; y1: number; x2: number; y2: number }) {
+    const fn = this.stopsRef(stops);
+    const name = this.bindShade(fn, this.pt(x + axis.x1), this.y(y + axis.y1), this.pt(x + axis.x2), this.y(y + axis.y2));
+    this.page.pushOperators(
+      pushGraphicsState(),
+      ...this.loops(paths, x, y),
+      clipEvenOdd(),
+      endPath(),
+      PDFOperator.of("sh" as never, [PDFName.of(name)]),
+      popGraphicsState(),
+    );
+  }
+
+  clipDraw(paths: Pt[][], x: number, y: number, draw: () => void) {
+    this.page.pushOperators(pushGraphicsState(), ...this.loops(paths, x, y), clip(), endPath());
+    draw();
+    this.page.pushOperators(popGraphicsState());
+  }
+
+  dot(x: number, y: number, r: number, hex: string) {
+    const k = 0.551784;
+    const cx = this.pt(x);
+    const cy = this.y(y);
+    const cr = this.pt(r);
+    this.page.pushOperators(
+      this.paintRgb(hex),
+      moveTo(cx + cr, cy),
+      appendBezierCurve(cx + cr, cy + k * cr, cx + k * cr, cy + cr, cx, cy + cr),
+      appendBezierCurve(cx - k * cr, cy + cr, cx - cr, cy + k * cr, cx - cr, cy),
+      appendBezierCurve(cx - cr, cy - k * cr, cx - k * cr, cy - cr, cx, cy - cr),
+      appendBezierCurve(cx + k * cr, cy - cr, cx + cr, cy - k * cr, cx + cr, cy),
+      closePath(),
+      fill(),
+    );
+  }
+
+  hairline(x1: number, y1: number, x2: number, y2: number, widthMm: number, hex: string) {
+    const c = hexToRgb(hex);
+    this.page.pushOperators(
+      pushGraphicsState(),
+      setStrokingRgbColor(c.r, c.g, c.b),
+      setLineWidth(this.pt(widthMm)),
+      moveTo(this.pt(x1), this.y(y1)),
+      lineTo(this.pt(x2), this.y(y2)),
+      stroke(),
+      popGraphicsState(),
+    );
+  }
+
+  private stopsRef(stops: { t: number; hex: string }[]): PDFRef {
+    const key = stops.map((stop) => `${stop.t}${stop.hex}`).join("|");
+    const cached = this.shadeFns.get(key);
+    if (cached) return cached;
+    const functions = [];
+    const bounds: number[] = [];
+    const encode: number[] = [];
+    for (let i = 0; i < stops.length - 1; i += 1) {
+      functions.push(
+        this.doc.context.obj({
+          FunctionType: 2,
+          Domain: [0, 1],
+          C0: rgbParts(stops[i].hex),
+          C1: rgbParts(stops[i + 1].hex),
+          N: 1,
+        }),
+      );
+      if (i < stops.length - 2) bounds.push(stops[i + 1].t);
+      encode.push(0, 1);
+    }
+    const fn = this.doc.context.register(
+      this.doc.context.obj({ FunctionType: 3, Domain: [0, 1], Functions: functions, Bounds: bounds, Encode: encode }),
+    );
+    this.shadeFns.set(key, fn);
+    return fn;
+  }
+
+  private bindShade(fn: PDFRef, x0: number, y0: number, x1: number, y1: number): string {
+    const shading = this.doc.context.obj({
+      Type: "Shading",
+      ShadingType: 2,
+      ColorSpace: "DeviceRGB",
+      Coords: [x0, y0, x1, y1],
+      Function: fn,
+      Extend: [true, true],
+    });
+    const ref = this.doc.context.register(shading);
+    const resources = this.page.node.normalizedEntries().Resources;
+    let dict = resources.lookupMaybe(PDFName.of("Shading"), PDFDict);
+    if (!dict) {
+      dict = this.doc.context.obj({});
+      resources.set(PDFName.of("Shading"), dict);
+    }
+    this.foilSeq += 1;
+    const key = `Fq${this.foilSeq}`;
+    dict.set(PDFName.of(key), ref);
+    return key;
+  }
 }
 
 function rgbParts(hex: string): number[] {
@@ -258,7 +396,45 @@ function drawFront(pen: Pen, slot: TrimSlot, geometry: PrintGeometry, view: Card
   );
 
   foil(box.accent);
+  const taglineSize = fitTrackedSize(view.tagline, box.tagline.w, box.tagline.size, box.tagline.min, box.tagline.tracking, measure(pen, fonts.semibold));
+  const taglineWidth = trackedWidth(view.tagline, taglineSize, box.tagline.tracking, measure(pen, fonts.semibold));
+  const taglineX = box.tagline.x + Math.max(0, (box.tagline.w - taglineWidth) / 2);
+  pen.text(
+    fonts.semibold,
+    view.tagline,
+    x + taglineX,
+    y + baselineFromTop(box.tagline.y, taglineSize, box.tagline.h),
+    taglineSize,
+    colors.gold,
+    box.tagline.tracking,
+  );
   foil(box.bottomRule);
+  if (view.qrValue) drawFrontQr(pen, view.qrValue, view.theme, x + box.frontQr.x, y + box.frontQr.y, logo);
+}
+
+function drawFrontQr(pen: Pen, value: string, theme: CardViewModel["theme"], x: number, y: number, logo: PDFImage | null) {
+  const art = frontQrArtwork(value, theme);
+  if (art.field) pen.shadeShape([art.field], x, y, art.plateStops, art.moduleAxis);
+  pen.shadeShape([art.frame.outer, art.frame.inner], x, y, art.frameStops, art.frameAxis);
+  for (const line of art.ticks) pen.hairline(x + line.x1, y + line.y1, x + line.x2, y + line.y2, 0.12, art.tick);
+  for (const dot of art.rivets) pen.dot(x + dot.x, y + dot.y, dot.r, art.rivet);
+  if (art.moduleSolid) pen.fillShape(art.modules, x, y, art.moduleSolid);
+  else pen.shadeShape(art.modules, x, y, art.moduleStops, art.moduleAxis);
+  for (const eye of art.eyes) {
+    if (art.moduleSolid) {
+      pen.punchShape([eye.outer, eye.hole], x, y, art.moduleSolid);
+      pen.fillShape([eye.core], x, y, art.moduleSolid);
+    } else {
+      pen.shadeShape([eye.outer, eye.hole], x, y, art.moduleStops, art.moduleAxis);
+      pen.shadeShape([eye.core], x, y, art.moduleStops, art.moduleAxis);
+    }
+  }
+  if (art.knockout) pen.fillShape([art.knockout], x, y, art.bg);
+  const mark = art.logo;
+  if (logo && mark) {
+    const clip = chamferRect(mark.x, mark.y, mark.w, mark.h, mark.w * 0.14);
+    pen.clipDraw([clip], x, y, () => pen.image(logo, x + mark.x, y + mark.y, mark.w, mark.h));
+  }
 }
 
 function drawBack(pen: Pen, slot: TrimSlot, geometry: PrintGeometry, view: CardViewModel, fonts: Fonts) {

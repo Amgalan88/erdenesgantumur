@@ -6,9 +6,23 @@ describe("luxury layout", () => {
   it("keeps the spec positions and puts the company beside the logo", () => {
     const box = faceLayout(90, 50);
     expect(box.logo).toMatchObject({ x: 4, y: 6.5, w: 11, h: 10.78 });
-    expect(box.name).toMatchObject({ x: 4, y: 20, w: 82, size: 6.4 });
-    expect(box.title).toMatchObject({ x: 4, y: 29.2, size: 2.3, tracking: 0.12 });
-    expect(box.accent).toMatchObject({ x: 4, y: 35.2, w: 16 });
+    expect(box.name.x).toBe(4);
+    expect(box.name.y).toBe(20.6);
+    expect(box.name.size).toBe(6.4);
+    expect(box.name.w).toBeGreaterThan(55);
+    expect(box.title.w).toBe(box.name.w);
+    expect(box.accent.w).toBeLessThanOrEqual(box.name.w);
+    expect(box.tagline).toMatchObject({ x: 4, w: 82, h: 2.4, size: 1.85, tracking: 0.32 });
+    expect(box.tagline.y).toBeGreaterThan(box.frontQr.y + box.frontQr.size);
+    expect(box.tagline.y + box.tagline.h).toBeLessThan(box.bottomRule.y);
+    expect(box.frontQr.code).toBeGreaterThanOrEqual(13);
+    expect(box.frontQr.code).toBeLessThanOrEqual(15);
+    expect(box.frontQr.x).toBeGreaterThanOrEqual(4);
+    expect(box.frontQr.x + box.frontQr.size).toBeLessThanOrEqual(86);
+    expect(box.frontQr.y).toBeGreaterThanOrEqual(4);
+    expect(box.frontQr.y + box.frontQr.size).toBeLessThanOrEqual(46);
+    expect(box.name.x + box.name.w).toBeLessThanOrEqual(box.frontQr.x - 2);
+    expect(box.logo.y + box.logo.h).toBeLessThan(box.frontQr.y + 0.8);
     expect(box.qr).toEqual({ x: 64.5, y: 16, size: 18 });
     expect(box.company.x).toBeGreaterThan(box.logo.x + box.logo.w);
     expect(box.company.y).toBe(box.logo.y);
@@ -57,6 +71,7 @@ describe("cardView luxury defaults", () => {
     expect(view.fullName).toBe("Нэр Овог");
     expect(view.jobTitle).toBe("Албан тушаал");
     expect(view.companyLine).toBe("ЭРДЭНЭС ГАН ТӨМӨР ХХК");
+    expect(view.tagline).toBe("МАГНЕТИТ БҮТЭЭГДЭХҮҮН ҮЙЛДВЭРЛЭГЧ");
     expect(view.websiteLabel).toBe("www.erdenesgantumur.mn");
     expect(view.qrValue).toBe(SITE_URL);
     expect(view.qrBoxMm).toBe(18);
