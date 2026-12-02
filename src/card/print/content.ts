@@ -39,7 +39,6 @@ export interface CardViewModel {
   logoSrc: string;
   photoSrc: string | null;
   qrValue: string | null;
-  qrCaption: string;
   qrBoxMm: number;
   showCompany: boolean;
   headerTitle: string;
@@ -48,8 +47,8 @@ export interface CardViewModel {
 
 export function defaultPrintForm(): PrintForm {
   return {
-    fullName: STATIC_CARD.full_name,
-    jobTitle: STATIC_CARD.job_title ?? "",
+    fullName: "",
+    jobTitle: "",
     company: STATIC_CARD.company ?? "",
     phones: [STATIC_CARD.phone ?? "", ...STATIC_CARD.extra_phones].map((phone) => phone.trim()).filter(Boolean),
     email: STATIC_CARD.email ?? "",
@@ -132,17 +131,12 @@ export function qrBoxMm(value: string): number {
   return 16.5;
 }
 
-export function qrCaption(mode: QrMode): string {
-  if (mode === "vcard") return "VCARD";
-  if (mode === "url") return "ХОЛБООС";
-  return "КАРТ";
-}
-
 export function cardView(form: PrintForm): CardViewModel {
   const phones = cleanPhones(form.phones);
   const company = form.company.trim();
-  const fullName = form.fullName.trim() || company || "Нэр";
-  const showCompany = !!company && !sameParty(company, fullName);
+  const enteredName = form.fullName.trim();
+  const fullName = enteredName || company;
+  const showCompany = !!company && !!enteredName && !sameParty(company, enteredName);
   const websiteHref = safeHttpUrl(form.website);
   const websiteLabel = websiteHref ? displayUrl(websiteHref) : form.website.trim();
   const qrValue = qrPayload(form);
@@ -157,7 +151,6 @@ export function cardView(form: PrintForm): CardViewModel {
     logoSrc: form.logoDataUrl || DEFAULT_LOGO_SRC,
     photoSrc: form.photoDataUrl,
     qrValue,
-    qrCaption: qrCaption(form.qrMode),
     qrBoxMm: qrValue ? qrBoxMm(qrValue) : 0,
     showCompany,
     headerTitle: showCompany ? company : "ERDENES GAN TUMUR LLC",

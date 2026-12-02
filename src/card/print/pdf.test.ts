@@ -31,6 +31,27 @@ function pdfStreams(bytes: Uint8Array): string {
   return parts.join("\n");
 }
 
+function hexChars(hex: string): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < hex.length; i += 4) out.push(hex.slice(i, i + 4).toUpperCase());
+  return out;
+}
+
+function pdfShownText(raw: string): string[] {
+  const maps: Map<string, string>[] = [];
+  for (const block of raw.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) {
+    const map = new Map<string, string>();
+    for (const pair of block[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) {
+      map.set(pair[1].toUpperCase().padStart(4, "0"), hexChars(pair[2]).map((unit) => String.fromCharCode(Number.parseInt(unit, 16))).join(""));
+    }
+    if (map.size) maps.push(map);
+  }
+  return [...raw.matchAll(/<([0-9A-Fa-f]+)>\s*Tj/g)].flatMap((show) => {
+    const glyphs = hexChars(show[1]);
+    return maps.map((map) => glyphs.map((glyph) => map.get(glyph) ?? "").join(""));
+  });
+}
+
 describe("buildCardPdf", () => {
   it("writes a 90×50 mm front and back with embedded Mongolian text", async () => {
     const bytes = await buildCardPdf(defaultPrintForm(), { fonts });
@@ -42,6 +63,18 @@ describe("buildCardPdf", () => {
     const raw = pdfStreams(bytes);
     expect(raw).toContain("Montserrat");
     expect(/042[Dd]|Эрдэнэс/.test(raw)).toBe(true);
+    expect(raw).not.toContain("КАРТ");
+  });
+
+  it("prints a person's name and title and no QR caption", async () => {
+    const bytes = await buildCardPdf(
+      { ...defaultPrintForm(), fullName: "Болд Бат", jobTitle: "Захирал" },
+      { fonts },
+    );
+    const shown = pdfShownText(pdfStreams(bytes));
+    expect(shown).toContain("Болд Бат");
+    expect(shown).toContain("Захирал");
+    expect(shown.some((line) => /КАРТ|VCARD|ХОЛБООС/.test(line))).toBe(false);
   });
 
   it("uses the bleed page size and an A4 sheet", async () => {

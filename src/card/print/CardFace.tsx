@@ -69,9 +69,11 @@ function Front({ view, bleed, width }: { view: CardViewModel; bleed: number; wid
           )}
         </div>
         <div style={{ flex: 1, minHeight: "2mm" }} />
-        <div style={{ fontWeight: 800, fontSize: `${nameSize}mm`, lineHeight: 1.12, letterSpacing: "-0.02em" }}>{view.fullName}</div>
+        {view.fullName && (
+          <div style={{ fontWeight: 800, fontSize: `${nameSize}mm`, lineHeight: 1.12, letterSpacing: "-0.02em" }}>{view.fullName}</div>
+        )}
         {view.jobTitle && (
-          <div style={{ marginTop: "1.15mm", fontWeight: 600, fontSize: "2.6mm", color: BRAND.blueSoft, lineHeight: 1.25 }}>{view.jobTitle}</div>
+          <div style={{ marginTop: view.fullName ? "1.15mm" : 0, fontWeight: 600, fontSize: "2.6mm", color: BRAND.blueSoft, lineHeight: 1.25 }}>{view.jobTitle}</div>
         )}
         {view.showCompany && (
           <div style={{ marginTop: "0.7mm", fontWeight: 600, fontSize: "2.35mm", color: "rgba(255,255,255,0.86)", lineHeight: 1.25 }}>{view.company}</div>
@@ -141,14 +143,7 @@ function Back({ view, bleed, qrSvg }: { view: CardViewModel; bleed: number; qrSv
           ))}
         </div>
         {view.qrValue && (
-          <div style={{ width: `${view.qrBoxMm}mm`, flexShrink: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: "0.6mm" }}>
-            <div
-              className="card-qr"
-              style={{ width: `${view.qrBoxMm}mm`, height: `${view.qrBoxMm}mm`, background: BRAND.white }}
-              dangerouslySetInnerHTML={qrSvg ? { __html: qrSvg } : undefined}
-            />
-            <div style={{ fontSize: "1.35mm", fontWeight: 700, letterSpacing: "0.14em", color: BRAND.muted }}>{view.qrCaption}</div>
-          </div>
+          <div className="card-qr" style={{ width: `${view.qrBoxMm}mm`, height: `${view.qrBoxMm}mm`, flexShrink: 0, background: BRAND.white }} dangerouslySetInnerHTML={qrSvg ? { __html: qrSvg } : undefined} />
         )}
       </div>
     </div>
