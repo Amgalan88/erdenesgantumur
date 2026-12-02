@@ -258,6 +258,16 @@ function drawFront(pen: Pen, slot: TrimSlot, geometry: PrintGeometry, view: Card
   );
 
   foil(box.accent);
+  const taglineSize = fitTrackedSize(view.tagline, box.tagline.w, box.tagline.size, box.tagline.min, box.tagline.tracking, measure(pen, fonts.semibold));
+  pen.text(
+    fonts.semibold,
+    view.tagline,
+    x + box.tagline.x,
+    y + baselineFromTop(box.tagline.y, taglineSize, box.tagline.h),
+    taglineSize,
+    colors.gold,
+    box.tagline.tracking,
+  );
   foil(box.bottomRule);
 }
 

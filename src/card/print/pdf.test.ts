@@ -74,6 +74,7 @@ describe("buildCardPdf", () => {
     const shown = pdfShownText(pdfStreams(bytes));
     expect(shown).toContain("Болд Бат");
     expect(shown).toContain("Захирал");
+    expect(shown).toContain("МАГНЕТИТ БҮТЭЭГДЭХҮҮН ҮЙЛДВЭРЛЭГЧ");
     expect(shown.some((line) => /КАРТ|VCARD|ХОЛБООС/.test(line))).toBe(false);
   });
 

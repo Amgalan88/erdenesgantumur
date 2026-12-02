@@ -21,6 +21,8 @@ export const FOIL_STOPS: { t: number; hex: string }[] = [
 
 export const NAME_PLACEHOLDER = "Нэр Овог";
 export const TITLE_PLACEHOLDER = "Албан тушаал";
+/** Нүүрний доод хэсгийн жижиг шошго. Хоёр загвар дээр алтан өнгө. */
+export const TAGLINE = "Магнетит бүтээгдэхүүн үйлдвэрлэгч";
 export const DEFAULT_ADDRESS = "Дархан-Уул аймаг, Орхон сум,\n2-р баг, Их булгийн хөндий 1-106 тоот";
 export const SITE_URL = "https://www.erdenesgantumur.mn";
 export const QR_MM = 18;
@@ -57,6 +59,8 @@ export interface FaceLayout {
   company: { x: number; y: number; w: number; h: number; max: number; min: number; tracking: number };
   name: { x: number; y: number; w: number; h: number; size: number; min: number; tracking: number };
   title: { x: number; y: number; w: number; h: number; size: number; min: number; tracking: number };
+  /** Нэр, албан тушаалын доор, доод фольгын дээр. Spec-ийн жижиг tracked мөр. */
+  tagline: { x: number; y: number; w: number; h: number; size: number; min: number; tracking: number };
   accent: Box;
   bottomRule: Box;
   backTop: Box;
@@ -86,6 +90,7 @@ export function faceLayout(cardWidth: number, cardHeight: number): FaceLayout {
     title: { x: 4, y: 29.2, w: contentW, h: 2.8, size: 2.3, min: 1.5, tracking: 0.12 },
     accent: { x: 4, y: 35.2, w: Math.min(16, contentW), h: 0.25 },
     bottomRule: { x: 4, y: 45.8 + dy, w: contentW, h: 0.2 },
+    tagline: { x: 4, y: 37.85 + dy, w: contentW, h: 2.4, size: 1.85, min: 1.25, tracking: 0.32 },
     backTop: { x: 4, y: 4, w: contentW, h: 0.2 },
     backBottom: { x: 4, y: 45.8 + dy, w: contentW, h: 0.2 },
     columnX: 4,

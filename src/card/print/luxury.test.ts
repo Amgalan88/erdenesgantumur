@@ -9,6 +9,11 @@ describe("luxury layout", () => {
     expect(box.name).toMatchObject({ x: 4, y: 20, w: 82, size: 6.4 });
     expect(box.title).toMatchObject({ x: 4, y: 29.2, size: 2.3, tracking: 0.12 });
     expect(box.accent).toMatchObject({ x: 4, y: 35.2, w: 16 });
+    expect(box.tagline).toMatchObject({ x: 4, y: 37.85, w: 82, h: 2.4, size: 1.85, tracking: 0.32 });
+    expect(box.tagline.y).toBeGreaterThan(box.accent.y + box.accent.h);
+    expect(box.tagline.y + box.tagline.h).toBeLessThan(box.bottomRule.y);
+    expect(box.tagline.x).toBeGreaterThanOrEqual(4);
+    expect(box.tagline.x + box.tagline.w).toBeLessThanOrEqual(86);
     expect(box.qr).toEqual({ x: 64.5, y: 16, size: 18 });
     expect(box.company.x).toBeGreaterThan(box.logo.x + box.logo.w);
     expect(box.company.y).toBe(box.logo.y);
@@ -57,6 +62,7 @@ describe("cardView luxury defaults", () => {
     expect(view.fullName).toBe("Нэр Овог");
     expect(view.jobTitle).toBe("Албан тушаал");
     expect(view.companyLine).toBe("ЭРДЭНЭС ГАН ТӨМӨР ХХК");
+    expect(view.tagline).toBe("МАГНЕТИТ БҮТЭЭГДЭХҮҮН ҮЙЛДВЭРЛЭГЧ");
     expect(view.websiteLabel).toBe("www.erdenesgantumur.mn");
     expect(view.qrValue).toBe(SITE_URL);
     expect(view.qrBoxMm).toBe(18);
